@@ -6,7 +6,7 @@ This guide describes the current implementation for Web SIP clients and integrat
 
 The default address is http://127.0.0.1:8094. Configure --rest-bind-address and --rest-port as needed. Requests and responses use JSON; POST requests use Content-Type: application/json. The request-body limit is 1 MiB. The server has no caller authentication or TLS; place it behind a trusted gateway. Configure CORS at the gateway for cross-origin browser access. Paths are matched exactly; do not append query strings.
 
-Train commands are sent only in Control mode after UDP binds. Train IDs range from 1 to 254. Each POST requires a positive integer carId and exactly one enabled TCCU configured with a valid IP, port and protocol device ID (for example 0x0201 is TCCU index 1).
+Both Control and Monitor modes can send train commands once UDP is bound; only Control publishes Kafka events. Train IDs range from 1 to 254. Each POST requires a positive integer carId and exactly one enabled TCCU configured with a valid IP, port and protocol device ID (for example 0x0201 is TCCU index 1).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -21,11 +21,13 @@ Train commands are sent only in Control mode after UDP binds. Train IDs range fr
 | POST | /api/train-voice/trains/{trainId}/pi-commands | Send 0x04 PI command to the TCCU |
 | POST | /api/train-voice/trains/{trainId}/live-text | Send 0x25 live text |
 | POST | /api/train-voice/trains/{trainId}/md-commands | Send raw 0x0A bytes |
-| POST | /api/train-voice/trains/{trainId}/train-information | Send 0x0B once |
+| GET | /api/train-voice/heartbeat | Get latest raw 0x08 messages |
+| GET | /api/train-voice/md-di | Get latest raw 0x09 messages |
+| GET | /api/train-voice/md-rs422 | Get latest raw 0x0D messages |
 
 ## 2 GET /health
 
-HTTP 200 with {"status":"ok"} means Control mode and a bound UDP socket. Otherwise HTTP 503 returns {"status":"starting","reason":"train communication not ready"}. This is not a database or Kafka readiness check.
+HTTP 200 with {"status":"ok"} means the transport is running and its UDP socket is bound. Otherwise HTTP 503 returns {"status":"starting","reason":"train communication not ready"}. This is not a database or Kafka readiness check.
 
 ## 3 GET /api/train-voice/trains
 
@@ -144,18 +146,10 @@ Sends 0x01 and matches 0x02 by train ID, sequence, function and source device. W
 | start | Boolean | true starts; false stops |
 | additional | Integer | Optional, default 0; range 0–255. Message ID for 4, PI ID for 10 and 11; must be 0 for 2 and 6 |
 
-HTTP 200 reports a parsed train response; result is PROCEED or REJECTED. calleeDeviceId and calleeDeviceType are integers. sipExtension is included only if both identifiers are nonzero and uniquely match a configured device.
+HTTP 200 reports a parsed train response. `result` is PROCEED or REJECTED; `calleeInfo` is the six ASCII bytes at 0x02 offsets 2–7, including any padding. The old device ID/type fields and automatic SIP lookup are not used.
 
 ```json
-{
-  "trainId": 1,
-  "carId": 101,
-  "function": 10,
-  "result": "PROCEED",
-  "calleeDeviceId": 1,
-  "calleeDeviceType": 3,
-  "sipExtension": "1002"
-}
+{"trainId":1,"carId":101,"function":10,"result":"PROCEED","calleeInfo":"123456"}
 ```
 
 PROCEED does not mean the SIP call is established. HTTP 504 means the train outcome is unknown; avoid blind retries. A 0x02 Reset is handled as a Kafka event rather than the synchronous response.
@@ -171,7 +165,7 @@ Sends UTF-8 text of at most 255 encoded bytes. Empty text stops display. Sent on
 }
 ```
 
-HTTP 202 returns {"status":"SENT","confirmed":false}: UDP was submitted, but train receipt and display are not confirmed.
+The agent waits up to five seconds for any valid 0x26 after sending and returns HTTP 200 with {"status":"ACKNOWLEDGED","confirmed":true}. It does not match train, sender, sequence, or request, so this does not establish that a particular message was displayed. Timeout returns 504 with unknown outcome. Concurrent live-text requests are serialized. No resend is performed.
 
 ## 7 POST /api/train-voice/trains/{trainId}/md-commands
 
@@ -187,19 +181,56 @@ Sends raw 0x0A fields do0 and do1, both integers in 0–255. Bit meanings remain
 
 HTTP 202 returns {"status":"SENT","confirmed":false}; execution is not confirmed.
 
-## 8 POST /api/train-voice/trains/{trainId}/train-information
+## 8 GET /api/train-voice/heartbeat, /md-di and /md-rs422
 
-Sends 0x0B once; no periodic send. The request supplies local time and the formation. trainId comes from the URL; carId is used only to look up the target TCCU. The timestamp has no timezone and its values are encoded without timezone conversion. carIds contains one to three distinct car IDs in formation order, each 1–255; the agent pads missing positions with zero.
+Return `{"messages": [...]}` with the latest 0x08, 0x09 or 0x0D per train, source IP, source device and message type. Fields are `trainId`, `sourceDeviceId`, `sourceIp`, `receivedAtUnixMs` (UTC Unix milliseconds), and `data` (payload bytes). Empty list means none received. Storage is in memory and is cleared on restart. Valid frames are stored without source IP or destination filtering. The old `/train-information` endpoint was removed.
+
+
+The following byte values are illustrative and do not represent actual MD states. Byte arrays use decimal values (0–255).
+
+**0x08:** `GET /api/train-voice/heartbeat`:
 
 ```json
 {
-  "carId": 101,
-  "timestamp": "2026-05-15T20:30:40",
-  "carIds": [101, 102]
+  "messages": [{
+    "trainId": 1,
+    "sourceDeviceId": 513,
+    "sourceIp": "10.101.1.5",
+    "receivedAtUnixMs": 1796378400000,
+    "data": [1, 0, 0, 0, 0, 0]
+  }]
 }
 ```
 
-HTTP 202 returns {"status":"SENT","confirmed":false}; train execution is not confirmed. timestamp must be a valid date in YYYY-MM-DDTHH:MM:SS format with year 2000–2099. Invalid fields return 400.
+**0x09:** `GET /api/train-voice/md-di`:
+
+```json
+{
+  "messages": [{
+    "trainId": 1,
+    "sourceDeviceId": 513,
+    "sourceIp": "10.101.1.5",
+    "receivedAtUnixMs": 1796378400000,
+    "data": [1, 2, 3, 0]
+  }]
+}
+```
+
+**0x0D:** `GET /api/train-voice/md-rs422`:
+
+```json
+{
+  "messages": [{
+    "trainId": 1,
+    "sourceDeviceId": 513,
+    "sourceIp": "10.101.1.5",
+    "receivedAtUnixMs": 1796378400000,
+    "data": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+  }]
+}
+```
+
+`sourceDeviceId` combines the source device type and index: 513 is `0x0201` (type `0x02`, index `0x01`). `data` is the unparsed payload. The example timestamp is 2026-12-04 10:00:00 UTC. Successful responses return HTTP 200; when no message has been received the response is `{"messages": []}`.
 
 ## 9 POST /api/train-voice/trains/{trainId}/pi-commands
 
@@ -218,13 +249,13 @@ command is an integer: 0 reset, 1 answer, 2 start listening, 3 end listening, 10
 
 | HTTP | Meaning |
 | --- | --- |
-| 200 | Query succeeded or audio approval/rejection received |
+| 200 | Query succeeded, audio approval/rejection received, or a Live Text acknowledgement was observed |
 | 202 | UDP submitted; train outcome unconfirmed |
 | 400 | Invalid path parameter, JSON or fields |
 | 404 | Unknown POST subpath or unavailable TCCU configuration |
 | 409 | Multiple TCCUs, or callId already exists with different content |
 | 502 | Invalid audio response |
 | 503 | Database, UDP or business service unavailable; other unimplemented paths may also return 503 |
-| 504 | Train audio response timed out; outcome unknown |
+| 504 | Train audio response or Live Text acknowledgement timed out; outcome unknown |
 
 The SIP client creates and deletes active-call records through REST. The agent does not automatically delete on Reset; it publishes Reset events to Kafka without durable retry. Simulation tests do not establish real train interoperability.

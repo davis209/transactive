@@ -6,7 +6,7 @@
 
 默认地址为 http://127.0.0.1:8094；可使用 --rest-bind-address 和 --rest-port 修改。请求和响应使用 JSON；POST 请求头使用 Content-Type: application/json。请求体上限为 1 MiB。服务没有内置调用者认证或 TLS，应部署在受信任的网关之后。浏览器跨域访问需要在网关配置 CORS。当前使用精确路径匹配，勿附加查询字符串。
 
-接口仅在 Control 模式且 UDP 已绑定时发送列车命令。列车 ID 范围为 1 至 254。每个 POST 必须提供正整数 carId；数据库中该列车车辆必须恰有一个启用的 TCCU，且配置有效 IP、端口和协议设备 ID（例如 0x0201 表示 TCCU 编号 1）。
+Control 和 Monitor 模式均可发送列车命令，前提是 UDP 已绑定；仅 Control 模式发布 Kafka 事件。列车 ID 范围为 1 至 254。每个 POST 必须提供正整数 carId；数据库中该列车车辆必须恰有一个启用的 TCCU，且配置有效 IP、端口和协议设备 ID（例如 0x0201 表示 TCCU 编号 1）。
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
@@ -21,11 +21,13 @@
 | POST | /api/train-voice/trains/{trainId}/pi-commands | 向 TCCU 发送 0x04 PI 命令 |
 | POST | /api/train-voice/trains/{trainId}/live-text | 发送 0x25 自由文本 |
 | POST | /api/train-voice/trains/{trainId}/md-commands | 发送 0x0A 原始字节 |
-| POST | /api/train-voice/trains/{trainId}/train-information | 按请求发送一次 0x0B |
+| GET | /api/train-voice/heartbeat | 查询最新 0x08 原始消息 |
+| GET | /api/train-voice/md-di | 查询最新 0x09 原始消息 |
+| GET | /api/train-voice/md-rs422 | 查询最新 0x0D 原始消息 |
 
 ## 2 GET /health
 
-Control 模式且 UDP Socket 已绑定时返回 HTTP 200 和 {"status":"ok"}；否则返回 HTTP 503 和 {"status":"starting","reason":"train communication not ready"}。该检查不验证数据库或 Kafka。
+UDP Socket 已绑定且传输服务运行时返回 HTTP 200 和 {"status":"ok"}；否则返回 HTTP 503 和 {"status":"starting","reason":"train communication not ready"}。该检查不验证数据库或 Kafka。
 
 ## 3 GET /api/train-voice/trains
 
@@ -144,18 +146,10 @@ Agent 收到司机 0x06 请求值 1 或 PI 0x03 状态 1 时按列车、请求�
 | start | 布尔 | true 启动；false 停止 |
 | additional | 整数 | 可省略，默认 0；范围 0–255。功能 4 为消息 ID；10、11 为 PI ID；功能 2、6 必须为 0 |
 
-HTTP 200 表示已收到并解析列车回复，result 为 PROCEED 或 REJECTED。calleeDeviceId 和 calleeDeviceType 均为整数；设备字段均非 0、且唯一匹配配置的 SIP 号码时，返回可选的 sipExtension。
+HTTP 200 表示已收到并解析列车回复，result 为 PROCEED 或 REJECTED。`calleeInfo` 为 0x02 数据区 offset 2–7 的六个 ASCII 字节（包括可能的填充字符）；不再按旧版设备类型和 ID 查找 SIP 分机。
 
 ```json
-{
-  "trainId": 1,
-  "carId": 101,
-  "function": 10,
-  "result": "PROCEED",
-  "calleeDeviceId": 1,
-  "calleeDeviceType": 3,
-  "sipExtension": "1002"
-}
+{"trainId": 1, "carId": 101, "function": 10, "result": "PROCEED", "calleeInfo": "123456"}
 ```
 
 PROCEED 不表示 SIP 通话已建立。HTTP 504 表示等待超时、列车实际处理结果未知；勿盲目重试。0x02 Reset 不作为此接口的同步回复，而通过 Kafka 事件处理。
@@ -171,7 +165,7 @@ PROCEED 不表示 SIP 通话已建立。HTTP 504 表示等待超时、列车实�
 }
 ```
 
-HTTP 202 响应为 {"status":"SENT","confirmed":false}，只表示 UDP 已提交发送，不表示列车已接收或显示。
+发送后等待最多 5 秒；期间收到任意有效 0x26 即返回 HTTP 200，`{"status":"ACKNOWLEDGED","confirmed":true}`。不检查响应来源、请求或序列号，因此只代表观察到确认，不证明特定文本已显示。超时返回 504，实际结果未知；不重发。并发 Live Text 请求串行处理。
 
 ## 7 POST /api/train-voice/trains/{trainId}/md-commands
 
@@ -187,19 +181,64 @@ HTTP 202 响应为 {"status":"SENT","confirmed":false}，只表示 UDP 已提交
 
 成功时 HTTP 202 返回 {"status":"SENT","confirmed":false}；没有确认列车执行。
 
-## 8 POST /api/train-voice/trains/{trainId}/train-information
+## 8 GET /api/train-voice/heartbeat、/md-di 和 /md-rs422
 
-发送一次 0x0B，不周期发送。请求体提供本地时间和编组；trainId 从 URL 获取，carId 只用于查询目标 TCCU 地址。时间不得带时区，按提供的数值直接编码，不进行时区转换。carIds 按编组顺序提供 1 至 3 个互不重复的车辆 ID，每项为 1–255；不足三项由 Agent 补零。
+分别查询 0x08、0x09、0x0D 最新原始数据，返回 `{"messages": [...]}`。每个来源按列车 ID、源 IP、源设备 ID 和消息类型分别保留一条，字段包括 `trainId`、`sourceDeviceId`、`sourceIp`、`receivedAtUnixMs`（UTC Unix 毫秒）和 `data`（数据区字节数组）。未接收时数组为空；缓存仅在内存中，重启后清空。消息按协议帧校验，不检查来源 IP 或目标地址。旧版 `/train-information` 接口已删除。
+
+
+下面的数值仅用于说明返回格式，不代表实际 MD 状态。字节数组中的数值使用十进制（0–255）。
+
+**0x08：**`GET /api/train-voice/heartbeat` 返回示例：
 
 ```json
 {
-  "carId": 101,
-  "timestamp": "2026-05-15T20:30:40",
-  "carIds": [101, 102]
+  "messages": [{
+    "trainId": 1,
+    "sourceDeviceId": 513,
+    "sourceIp": "10.101.1.5",
+    "receivedAtUnixMs": 1796378400000,
+    "data": [1, 0, 0, 0, 0, 0]
+  }]
 }
 ```
 
-成功时 HTTP 202 返回 {"status":"SENT","confirmed":false}；没有确认列车执行。timestamp 格式固定为 YYYY-MM-DDTHH:MM:SS，年份 2000–2099，必须是有效日期。无效字段返回 400。
+**0x09：**`GET /api/train-voice/md-di` 返回示例：
+
+```json
+{
+  "messages": [
+    {
+      "trainId": 1,
+      "sourceDeviceId": 513,
+      "sourceIp": "10.101.1.5",
+      "receivedAtUnixMs": 1796378400000,
+      "data": [1, 2, 3, 0]
+    }
+  ]
+}
+```
+
+**0x0D：**`GET /api/train-voice/md-rs422` 返回示例：
+
+```json
+{
+  "messages": [
+    {
+      "trainId": 1,
+      "sourceDeviceId": 513,
+      "sourceIp": "10.101.1.5",
+      "receivedAtUnixMs": 1796378400000,
+      "data": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    }
+  ]
+}
+```
+
+`sourceDeviceId` 由报文源设备类型和索引组成：示例中的 513 为 `0x0201`，即类型 `0x02`、索引 `0x01`。`data` 是未解析的数据区。时间戳示例对应 UTC 2026-12-04 10:00:00。成功时 HTTP 状态为 200；尚未收到该类型消息时返回：
+
+```json
+{"messages": []}
+```
 
 ## 9 POST /api/train-voice/trains/{trainId}/pi-commands
 
@@ -218,13 +257,13 @@ command 为整数：0 复位、1 应答、2 开始监听、3 结束监听、10 �
 
 | HTTP | 含义 |
 | --- | --- |
-| 200 | 查询成功或收到音频允许/拒绝回复 |
+| 200 | 查询成功、收到音频允许/拒绝回复或收到 Live Text 确认 |
 | 202 | UDP 已提交发送，列车结果未确认 |
 | 400 | 请求路径参数、JSON 或字段不合法 |
 | 404 | POST 子路径未知，或目标 TCCU 配置不可用 |
 | 409 | 目标车辆有多个 TCCU，或 callId 对应不同的通话内容 |
 | 502 | 列车音频回复无法解析 |
 | 503 | 数据库、UDP 或业务服务不可用；其他未实现路径也可能返回 503 |
-| 504 | 等待列车音频回复超时，实际结果未知 |
+| 504 | 等待列车音频回复或 Live Text 确认超时，实际结果未知 |
 
 当前通话由 SIP 客户端通过 REST 创建和删除；Agent 收到 Reset 后不自动删除，Reset 事件通过 Kafka 发送且尚无持久化重试。切勿将本说明中的模拟测试结果当作真实列车联调结果。

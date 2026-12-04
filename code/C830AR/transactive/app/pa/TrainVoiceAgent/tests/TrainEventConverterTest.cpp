@@ -20,7 +20,7 @@ int main()
     frame.data[0] = 0;
     assert(TrainEventConverter::convert(frame, event, payload, error) && event == "DriverCallCancelled");
     frame.type = 2;
-    frame.data = {10, 2, 3, 2, 0};
+    frame.data = {10, 2, 49, 50, 51, 52, 53, 54, 0};
     assert(TrainEventConverter::convert(frame, event, payload, error) && event == "AudioFunctionReset");
     assert(nlohmann::json::parse(payload)["audioFunction"] == 10);
     frame.data[1] = 1;

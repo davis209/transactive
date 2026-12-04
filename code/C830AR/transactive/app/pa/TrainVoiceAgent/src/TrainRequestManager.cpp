@@ -35,9 +35,9 @@ namespace TA_IRS_App
 
     TrainRequestManager::ReplyResult TrainRequestManager::receive(const TrainFrame& frame)
     {
-        uint8_t function, result, deviceId, deviceType;
-        std::string error;
-        if (!TrainProtocol::parseAudioReply(frame, function, result, deviceId, deviceType, error)) return Invalid;
+        uint8_t function, result;
+        std::string calleeInfo, error;
+        if (!TrainProtocol::parseAudioReply(frame, function, result, calleeInfo, error)) return Invalid;
         // Reset is always an asynchronous event, even when its sequence matches a request.
         if (result == 2) return ResetEvent;
         std::lock_guard<std::mutex> guard(m_lock);

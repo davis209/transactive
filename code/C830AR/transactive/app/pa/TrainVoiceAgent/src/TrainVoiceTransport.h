@@ -23,6 +23,9 @@ namespace TA_IRS_App
         TrainRequestManager::WaitResult request(const TrainFrame& frame, const std::string& ip,
             unsigned short port, TrainFrame& reply, std::string& error);
         bool send(const TrainFrame& frame, const std::string& ip, unsigned short port, std::string& error);
+        TrainRequestManager::WaitResult sendLiveText(const TrainFrame& frame, const std::string& ip,
+            unsigned short port, std::string& error);
+        std::vector<TrainRawMessage> rawMessages(uint8_t type);
     private:
         void handleFrame(const std::vector<uint8_t>& bytes, const std::string& sourceIp);
         TrainEventPublisher& m_publisher;
@@ -35,5 +38,10 @@ namespace TA_IRS_App
         bool m_kafkaPublishingEnabled;
         TrainUdpSocket m_socket;
         TrainRequestManager m_requests;
+        std::mutex m_liveTextSerial, m_liveTextLock, m_rawLock;
+        std::condition_variable m_liveTextCondition;
+        bool m_liveTextWaiting = false, m_liveTextAcknowledged = false;
+        std::chrono::steady_clock::time_point m_liveTextSentAt;
+        std::map<std::string, TrainRawMessage> m_rawMessages;
     };
 }

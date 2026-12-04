@@ -51,11 +51,15 @@ class FakeTransport : public TA_IRS_App::ITrainVoiceTransport
 {
 public:
     TA_IRS_App::TrainFrame sent = {};
+    TA_IRS_App::TrainRequestManager::WaitResult liveResult = TA_IRS_App::TrainRequestManager::Completed;
+    std::vector<TA_IRS_App::TrainRawMessage> storedRaw;
     bool ready() const { return true; }
     bool send(const TA_IRS_App::TrainFrame& frame, const std::string&, unsigned short, std::string&) { sent = frame; return true; }
+    TA_IRS_App::TrainRequestManager::WaitResult sendLiveText(const TA_IRS_App::TrainFrame& frame, const std::string&, unsigned short, std::string&) { sent = frame; return liveResult; }
+    std::vector<TA_IRS_App::TrainRawMessage> rawMessages(uint8_t type) { std::vector<TA_IRS_App::TrainRawMessage> out; for (const auto& item : storedRaw) if (item.type == type) out.push_back(item); return out; }
     TA_IRS_App::TrainRequestManager::WaitResult request(const TA_IRS_App::TrainFrame& frame, const std::string&, unsigned short,
         TA_IRS_App::TrainFrame& reply, std::string&) {
-        sent = frame; reply.type = 2; reply.data = {frame.data[0], 1, 1, 2, 0}; return TA_IRS_App::TrainRequestManager::Completed;
+        sent = frame; reply.type = 2; reply.data = {frame.data[0], 1, 49, 50, 51, 52, 53, 54, 0}; return TA_IRS_App::TrainRequestManager::Completed;
     }
 };
 
@@ -101,13 +105,18 @@ int main()
     result = nlohmann::json::parse(control.handle("POST", "/api/train-voice/trains/1/audio-requests",
         "{\"carId\":2,\"function\":10,\"start\":true,\"additional\":1}", status));
     assert(status == 200 && result["result"] == "PROCEED" && transport.sent.data[0] == 10);
+    assert(result["calleeInfo"] == "123456");
     result = nlohmann::json::parse(control.handle("POST", "/api/train-voice/trains/1/live-text",
         "{\"carId\":2,\"text\":\"Hello\"}", status));
-    assert(status == 202 && transport.sent.type == 0x25 && transport.sent.data[0] == 5);
+    assert(status == 200 && transport.sent.destinationDevice[0] == 0xff && transport.sent.destinationDevice[1] == 0xff && transport.sent.type == 0x25 && transport.sent.data[0] == 5);
     control.handle("POST", "/api/train-voice/trains/1/live-text", "{\"carId\":2,\"text\":\"\"}", status);
-    assert(status == 202 && transport.sent.data[0] == 0);
+    assert(status == 200 && transport.sent.data[0] == 0);
     control.handle("POST", "/api/train-voice/trains/1/live-text", "{\"carId\":2,\"text\":\"\\u4e2d\"}", status);
-    assert(status == 202 && transport.sent.data == std::vector<uint8_t>({3, 0xe4, 0xb8, 0xad}));
+    assert(status == 200 && transport.sent.data == std::vector<uint8_t>({3, 0xe4, 0xb8, 0xad}));
+    transport.liveResult = TA_IRS_App::TrainRequestManager::TimedOut;
+    control.handle("POST", "/api/train-voice/trains/1/live-text", "{\"carId\":2,\"text\":\"hello\"}", status);
+    assert(status == 504);
+    transport.liveResult = TA_IRS_App::TrainRequestManager::Completed;
     control.handle("POST", "/api/train-voice/trains/1/live-text", "{\"carId\":2,\"text\":\"" + std::string(256, 'a') + "\"}", status);
     assert(status == 400);
     control.handle("POST", "/api/train-voice/trains/1/md-commands", "{\"carId\":2,\"do0\":128,\"do1\":2}", status);
@@ -125,18 +134,22 @@ int main()
     assert(status == 400);
     control.handle("POST", "/api/train-voice/trains/1/pi-commands", "{\"carId\":2,\"command\":256}", status);
     assert(status == 400);
-    control.handle("POST", "/api/train-voice/trains/1/train-information",
-        "{\"carId\":2,\"timestamp\":\"2026-05-15T20:30:40\",\"carIds\":[101,102]}", status);
-    assert(status == 202 && transport.sent.type == 0x0b &&
-        transport.sent.data == std::vector<uint8_t>({26,5,15,20,30,40,0,101,102,0,1,0,0}));
-    control.handle("POST", "/api/train-voice/trains/1/train-information", "{\"carId\":2}", status);
-    assert(status == 400);
-    control.handle("POST", "/api/train-voice/trains/1/train-information",
-        "{\"carId\":2,\"timestamp\":\"2026-02-29T20:30:40\",\"carIds\":[101]}", status);
-    assert(status == 400);
-    control.handle("POST", "/api/train-voice/trains/1/train-information",
-        "{\"carId\":2,\"timestamp\":\"2024-02-29T20:30:40\",\"carIds\":[101,101]}", status);
-    assert(status == 400);
+    control.handle("POST", "/api/train-voice/trains/1/train-information", "{}", status); assert(status == 404);
+    result = nlohmann::json::parse(control.handle("GET", "/api/train-voice/md-di", "", status)); assert(status == 200 && result["messages"].empty());
+    TA_IRS_App::TrainRawMessage raw = {}; raw.type = 0x09; raw.trainId = 1; raw.sourceIndex = 2; raw.sourceType = 2;
+    raw.sourceIp = "127.0.0.1"; raw.receivedAtUnixMs = 123456789; raw.data = {0, 255}; raw.frameBytes = {2, 3};
+    transport.storedRaw.push_back(raw);
+    result = nlohmann::json::parse(control.handle("GET", "/api/train-voice/md-di", "", status));
+    assert(status == 200 && result["messages"].size() == 1 && result["messages"][0]["data"][1] == 255 && result["messages"][0]["receivedAtUnixMs"] == 123456789);
+    assert(!result["messages"][0].contains("frameBytes"));
+    result = nlohmann::json::parse(control.handle("GET", "/api/train-voice/md-rs422", "", status)); assert(status == 200 && result["messages"].empty());
+    raw.type = 0x08; raw.data = {4, 5, 6}; transport.storedRaw.push_back(raw);
+    result = nlohmann::json::parse(control.handle("GET", "/api/train-voice/heartbeat", "", status));
+    assert(status == 200 && result["messages"].size() == 1 && result["messages"][0]["data"][0] == 4);
+    assert(!result["messages"][0].contains("frameBytes"));
+    raw.type = 0x0d; transport.storedRaw.push_back(raw);
+    result = nlohmann::json::parse(control.handle("GET", "/api/train-voice/md-rs422", "", status));
+    assert(status == 200 && result["messages"].size() == 1 && !result["messages"][0].contains("frameBytes"));
     TA_IRS_App::failQuery = true;
     service.handle("GET", "/api/train-voice/trains", "", status); assert(status == 503);
     return 0;

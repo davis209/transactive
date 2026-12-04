@@ -16,24 +16,6 @@ namespace TA_IRS_App
         frame.type = 0x0a;
         frame.data = {do0, do1, 0};
     }
-    bool TrainProtocol::setTrainInformation(TrainFrame& frame, const std::vector<uint8_t>& localTime,
-        const std::vector<uint8_t>& cars, uint16_t trainId, std::string& error)
-    {
-        error.clear();
-        if (localTime.size() != 6 || cars.empty() || cars.size() > 3 || trainId == 0 || trainId > 254)
-        { error = "Invalid train information"; return false; }
-        for (size_t i = 0; i < cars.size(); ++i)
-            if (cars[i] == 0) { error = "Invalid car ID"; return false; }
-        frame.type = 0x0b;
-        frame.data = localTime;
-        frame.data.push_back(0);
-        frame.data.insert(frame.data.end(), cars.begin(), cars.end());
-        while (frame.data.size() < 10) frame.data.push_back(0);
-        frame.data.push_back(static_cast<uint8_t>(trainId & 0xff));
-        frame.data.push_back(static_cast<uint8_t>(trainId >> 8));
-        frame.data.push_back(0);
-        return true;
-    }
     bool TrainProtocol::setLiveText(TrainFrame& frame, const std::vector<uint8_t>& encodedText, std::string& error)
     {
         error.clear();
@@ -68,18 +50,18 @@ namespace TA_IRS_App
     }
 
     bool TrainProtocol::parseAudioReply(const TrainFrame& frame, uint8_t& function, uint8_t& result,
-                                        uint8_t& deviceId, uint8_t& deviceType, std::string& error)
+                                        std::string& calleeInfo, std::string& error)
     {
         error.clear();
-        if (frame.type != 0x02 || frame.data.size() != 5 || frame.data[1] > 2)
+        if (frame.type != 0x02 || frame.data.size() != 9 || frame.data[1] > 2)
         {
             error = "Invalid audio reply";
             return false;
         }
         function = frame.data[0];
         result = frame.data[1];
-        deviceId = frame.data[2];
-        deviceType = frame.data[3];
+        for (size_t i = 2; i < 8; ++i) if (frame.data[i] > 127) { error = "Invalid ASCII callee info"; return false; }
+        calleeInfo.assign(frame.data.begin() + 2, frame.data.begin() + 8);
         return true;
     }
 

@@ -45,13 +45,12 @@ Value 为 UTF-8 JSON，由 eventType 和 payload 组成。payload 包含 trainId
       2
     ],
     "audioFunction": 10,
-    "deviceId": 1,
-    "deviceType": 3
+    "calleeInfo": "123456"
   }
 }
 ```
 
-audioFunction 是协议数字值；deviceId 和 deviceType 是 0x02 的附加字段。Reset 不完成等待中的 REST 请求；Agent 发布事件，不自动删除当前通话记录。SIP 客户端通过 REST 维护通话记录。
+audioFunction 是协议数字值；calleeInfo 是 0x02 的 6 字节 ASCII 字段。Reset 不完成等待中的 REST 请求；Agent 发布事件，不自动删除当前通话记录。SIP 客户端通过 REST 维护通话记录。
 
 ### PassengerIntercomStateChanged
 

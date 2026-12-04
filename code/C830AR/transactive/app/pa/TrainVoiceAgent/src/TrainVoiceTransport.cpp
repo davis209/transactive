@@ -16,7 +16,7 @@ namespace TA_IRS_App
         m_kafkaPublishingEnabled = enabled;
     }
     bool TrainVoiceTransport::ready() const { return m_ready && m_running; }
-    void TrainVoiceTransport::terminate() { m_running = false; m_ready = false; m_requests.cancelAll(); }
+    void TrainVoiceTransport::terminate() { m_running = false; m_ready = false; m_requests.cancelAll(); std::lock_guard<std::mutex> guard(m_liveTextLock); m_liveTextCondition.notify_all(); }
     void TrainVoiceTransport::run()
     {
         while (m_running)
@@ -72,7 +72,7 @@ namespace TA_IRS_App
     }
     bool TrainVoiceTransport::send(const TrainFrame& input, const std::string& ip, unsigned short port, std::string& error)
     {
-        if (input.type != 0x04 && input.type != 0x25 && input.type != 0x0a && input.type != 0x0b) { error = "Unsupported unacknowledged message"; return false; }
+        if (input.type != 0x04 && input.type != 0x25 && input.type != 0x0a) { error = "Unsupported unacknowledged message"; return false; }
         if (!ready()) { error = "Train transport unavailable"; return false; }
         TrainRequestManager::TicketPtr ticket = m_requests.reserve(input.destinationTrainId, 0, input.destinationDevice);
         if (!ticket) { error = "No sequence available"; return false; }
@@ -91,11 +91,51 @@ namespace TA_IRS_App
         m_requests.cancel(ticket);
         return sent;
     }
+    TrainRequestManager::WaitResult TrainVoiceTransport::sendLiveText(const TrainFrame& frame, const std::string& ip,
+        unsigned short port, std::string& error)
+    {
+        if (frame.type != 0x25) { error = "Invalid live text request"; return TrainRequestManager::Cancelled; }
+        std::lock_guard<std::mutex> serial(m_liveTextSerial);
+        std::unique_lock<std::mutex> guard(m_liveTextLock);
+        m_liveTextWaiting = true; m_liveTextAcknowledged = false;
+        m_liveTextSentAt = std::chrono::steady_clock::now();
+        if (!send(frame, ip, port, error)) { m_liveTextWaiting = false; return TrainRequestManager::Cancelled; }
+        m_liveTextCondition.wait_for(guard, std::chrono::seconds(5), [this] { return m_liveTextAcknowledged || !m_running; });
+        TrainRequestManager::WaitResult result = m_liveTextAcknowledged ? TrainRequestManager::Completed :
+            (m_running ? TrainRequestManager::TimedOut : TrainRequestManager::Cancelled);
+        m_liveTextWaiting = false;
+        return result;
+    }
+    std::vector<TrainRawMessage> TrainVoiceTransport::rawMessages(uint8_t type)
+    {
+        std::lock_guard<std::mutex> guard(m_rawLock);
+        std::vector<TrainRawMessage> result;
+        for (const auto& item : m_rawMessages) if (item.second.type == type) result.push_back(item.second);
+        return result;
+    }
     void TrainVoiceTransport::handleFrame(const std::vector<uint8_t>& bytes, const std::string& sourceIp)
     {
+        const std::chrono::steady_clock::time_point receivedAt = std::chrono::steady_clock::now();
         TrainFrame frame;
         std::string error;
-        if (!TrainProtocol::decode(bytes, frame, error) || frame.destinationTrainId != 0 ||
+        if (!TrainProtocol::decode(bytes, frame, error)) return;
+        if (frame.type == 0x26)
+        {
+            std::lock_guard<std::mutex> guard(m_liveTextLock);
+            if (m_liveTextWaiting && receivedAt >= m_liveTextSentAt) { m_liveTextAcknowledged = true; m_liveTextCondition.notify_all(); }
+            return;
+        }
+        if (frame.type == 0x08 || frame.type == 0x09 || frame.type == 0x0d)
+        {
+            TrainRawMessage item;
+            item.trainId = frame.sourceTrainId; item.type = frame.type;
+            item.sourceIndex = frame.sourceDevice[0]; item.sourceType = frame.sourceDevice[1]; item.sourceIp = sourceIp;
+            item.receivedAtUnixMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            item.data = frame.data; item.frameBytes = bytes;
+            const std::string key = std::to_string(item.trainId) + ":" + sourceIp + ":" + std::to_string(item.sourceIndex) + ":" + std::to_string(item.sourceType) + ":" + std::to_string(item.type);
+            std::lock_guard<std::mutex> guard(m_rawLock); m_rawMessages[key] = item; return;
+        }
+        if (frame.destinationTrainId != 0 ||
             frame.destinationDevice[0] != 1 || frame.destinationDevice[1] != 0x80) return;
         try
         {

@@ -53,7 +53,7 @@ int main()
         TrainFrame incoming = {}; assert(TrainProtocol::decode(bytes, incoming, failure));
         TrainFrame response = {}; response.sourceTrainId = 1; response.sourceDevice[0] = 1; response.sourceDevice[1] = 2;
         response.destinationDevice[0] = 1; response.destinationDevice[1] = 0x80;
-        response.type = 2; response.sequence = incoming.sequence; response.data = {2, 1, 1, 2, 0};
+        response.type = 2; response.sequence = incoming.sequence; response.data = {2, 1, 49, 50, 51, 52, 53, 54, 0};
         assert(TrainProtocol::encode(response, bytes, failure));
         assert(train.send("127.0.0.1", 46480, bytes, failure));
     });
@@ -74,13 +74,40 @@ int main()
     assert(decodedCommand.type == 0x04 && decodedCommand.data == std::vector<uint8_t>({1, 0}));
     assert(decodedCommand.destinationDevice[0] == 1 && decodedCommand.destinationDevice[1] == 2);
     assert(TrainProtocol::setLiveText(command, {0xe4, 0xb8, 0xad}, error));
-    assert(bridge.send(command, "127.0.0.1", 46481, error));
+    command.destinationDevice[0] = command.destinationDevice[1] = 0xff;
+    std::thread textResponder([&] {
+        std::vector<uint8_t> incoming; std::string address, failure; uint16_t port;
+        assert(train.receive(incoming, address, port, 2000, failure));
+        TrainFrame text = {}; assert(TrainProtocol::decode(incoming, text, failure));
+        assert(text.type == 0x25 && text.destinationDevice[0] == 0xff && text.data == std::vector<uint8_t>({3, 0xe4, 0xb8, 0xad}));
+        TrainFrame ack = {}; ack.type = 0x26; ack.data = {1, 0};
+        assert(TrainProtocol::encode(ack, incoming, failure));
+        assert(train.send("127.0.0.1", 46480, incoming, failure));
+    });
+    assert(bridge.sendLiveText(command, "127.0.0.1", 46481, error) == TrainRequestManager::Completed);
+    textResponder.join();
+    assert(bridge.sendLiveText(command, "127.0.0.1", 46481, error) == TrainRequestManager::TimedOut);
     assert(train.receive(commandBytes, commandAddress, commandPort, 2000, error));
-    assert(TrainProtocol::decode(commandBytes, decodedCommand, error));
-    assert(decodedCommand.type == 0x25 && decodedCommand.data == std::vector<uint8_t>({3, 0xe4, 0xb8, 0xad}));
     TrainFrame event = {}; event.sourceTrainId = 1; event.sourceDevice[0] = 1; event.sourceDevice[1] = 1;
     event.destinationDevice[0] = 1; event.destinationDevice[1] = 0x80; event.type = 6; event.data = {1, 0};
     std::vector<uint8_t> bytes; assert(TrainProtocol::encode(event, bytes, error));
+    event.type = 0x09; event.data = {0xff, 0, 1};
+    assert(TrainProtocol::encode(event, bytes, error) && train.send("127.0.0.1", 46480, bytes, error));
+    for (int i = 0; i < 100 && bridge.rawMessages(0x09).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    assert(bridge.rawMessages(0x09).size() == 1 && bridge.rawMessages(0x09)[0].data == event.data && bridge.rawMessages(0x09)[0].frameBytes == bytes);
+    event.data = {9, 8};
+    assert(TrainProtocol::encode(event, bytes, error) && train.send("127.0.0.1", 46480, bytes, error));
+    for (int i = 0; i < 100 && bridge.rawMessages(0x09)[0].data != event.data; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    assert(bridge.rawMessages(0x09).size() == 1 && bridge.rawMessages(0x09)[0].data == event.data);
+    event.type = 0x0d; event.data = {3, 4, 5};
+    assert(TrainProtocol::encode(event, bytes, error) && train.send("127.0.0.1", 46480, bytes, error));
+    for (int i = 0; i < 100 && bridge.rawMessages(0x0d).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    assert(bridge.rawMessages(0x0d).size() == 1 && bridge.rawMessages(0x0d)[0].data == event.data);
+    event.type = 0x08; event.data = {7, 8, 9};
+    assert(TrainProtocol::encode(event, bytes, error) && train.send("127.0.0.1", 46480, bytes, error));
+    for (int i = 0; i < 100 && bridge.rawMessages(0x08).empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    assert(bridge.rawMessages(0x08).size() == 1 && bridge.rawMessages(0x08)[0].data == event.data && bridge.rawMessages(0x08)[0].frameBytes == bytes);
+    event.type = 6; event.data = {1, 0}; assert(TrainProtocol::encode(event, bytes, error));
     assert(train.send("127.0.0.1", 46480, bytes, error));
     for (int i = 0; i < 100; ++i) {
         { std::lock_guard<std::mutex> guard(publishedLock); if (savedRequests.size() == 1) break; }
@@ -110,7 +137,7 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     { std::lock_guard<std::mutex> guard(publishedLock); assert(published == "BaggageDetectionChanged" && savedRequests.size() == 2); }
-    event.type = 0x02; event.data = {10, 2, 1, 3, 0};
+    event.type = 0x02; event.data = {10, 2, 49, 50, 51, 52, 53, 54, 0};
     assert(TrainProtocol::encode(event, bytes, error) && train.send("127.0.0.1", 46480, bytes, error));
     for (int i = 0; i < 100; ++i) {
         { std::lock_guard<std::mutex> guard(publishedLock); if (published == "AudioFunctionReset") break; }

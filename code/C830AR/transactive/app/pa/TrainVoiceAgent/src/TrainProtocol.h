@@ -26,11 +26,9 @@ namespace TA_IRS_App
         static bool setAudioRequest(TrainFrame& frame, uint8_t function, bool start,
                                     uint8_t additional, std::string& error);
         static bool parseAudioReply(const TrainFrame& frame, uint8_t& function, uint8_t& result,
-                                    uint8_t& deviceId, uint8_t& deviceType, std::string& error);
+                                    std::string& calleeInfo, std::string& error);
         static bool setLiveText(TrainFrame& frame, const std::vector<uint8_t>& encodedText, std::string& error);
         static bool setPiCommand(TrainFrame& frame, uint8_t command, std::string& error);
         static void setMdCommand(TrainFrame& frame, uint8_t do0, uint8_t do1);
-        static bool setTrainInformation(TrainFrame& frame, const std::vector<uint8_t>& localTime,
-                                        const std::vector<uint8_t>& cars, uint16_t trainId, std::string& error);
     };
 }

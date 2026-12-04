@@ -26,26 +26,7 @@ namespace
             if (text[i] == '\\' || static_cast<unsigned char>(text[i]) < 0x20 || text[i] == 0x7f) return false;
         return true;
     }
-    bool parseTrainTime(const std::string& value, std::vector<uint8_t>& time)
-    {
-        if (value.size() != 19 || value[4] != '-' || value[7] != '-' || value[10] != 'T' || value[13] != ':' || value[16] != ':') return false;
-        const size_t positions[] = {0,1,2,3,5,6,8,9,11,12,14,15,17,18};
-        for (size_t i = 0; i < sizeof(positions) / sizeof(positions[0]); ++i)
-            if (value[positions[i]] < '0' || value[positions[i]] > '9') return false;
-        const unsigned year = (value[0]-'0')*1000 + (value[1]-'0')*100 + (value[2]-'0')*10 + value[3]-'0';
-        const unsigned month = (value[5]-'0')*10 + value[6]-'0';
-        const unsigned day = (value[8]-'0')*10 + value[9]-'0';
-        const unsigned hour = (value[11]-'0')*10 + value[12]-'0';
-        const unsigned minute = (value[14]-'0')*10 + value[15]-'0';
-        const unsigned second = (value[17]-'0')*10 + value[18]-'0';
-        if (year < 2000 || year > 2099 || month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return false;
-        const unsigned days[] = {31,28,31,30,31,30,31,31,30,31,30,31};
-        const unsigned maximum = days[month-1] + ((month == 2 && year % 4 == 0) ? 1 : 0);
-        if (day < 1 || day > maximum) return false;
-        time = {static_cast<uint8_t>(year-2000), static_cast<uint8_t>(month), static_cast<uint8_t>(day),
-                static_cast<uint8_t>(hour), static_cast<uint8_t>(minute), static_cast<uint8_t>(second)};
-        return true;
-    }
+
 }
 
 namespace TA_IRS_App
@@ -60,6 +41,17 @@ namespace TA_IRS_App
         }
         try
         {
+            if (method == "GET" && (path == "/api/train-voice/heartbeat" || path == "/api/train-voice/md-di" || path == "/api/train-voice/md-rs422"))
+            {
+                if (!m_transport) { status = 503; return "{\"error\":\"train transport unavailable\"}"; }
+                const uint8_t type = path == "/api/train-voice/heartbeat" ? 0x08 : (path == "/api/train-voice/md-di" ? 0x09 : 0x0d);
+                const std::vector<TrainRawMessage> messages = m_transport->rawMessages(type);
+                nlohmann::json result = nlohmann::json::array();
+                for (const auto& item : messages)
+                    result.push_back({{"trainId", item.trainId}, {"sourceDeviceId", (static_cast<unsigned int>(item.sourceType) << 8) | item.sourceIndex},
+                        {"sourceIp", item.sourceIp}, {"receivedAtUnixMs", item.receivedAtUnixMs}, {"data", item.data}});
+                status = 200; return nlohmann::json({{"messages", result}}).dump();
+            }
             const std::string requestsPath = "/api/train-voice/call-requests";
             if (method == "GET" && path == requestsPath)
             {
@@ -141,7 +133,7 @@ namespace TA_IRS_App
                 if (id.empty() || id.find_first_not_of("0123456789") != std::string::npos || end == id.c_str() || *end || trainId == 0 || trainId > 254 || slash == std::string::npos)
                 { status = 400; return "{\"error\":\"invalid train ID\"}"; }
                 const std::string action = path.substr(slash);
-                if (action != "/audio-requests" && action != "/live-text" && action != "/md-commands" && action != "/train-information" && action != "/pi-commands")
+                if (action != "/audio-requests" && action != "/live-text" && action != "/md-commands" && action != "/pi-commands")
                 { status = 404; return "{\"error\":\"unknown endpoint\"}"; }
                 const nlohmann::json request = nlohmann::json::parse(body);
                 if (!request.is_object() || !request.contains("carId") || !request["carId"].is_number_unsigned())
@@ -159,8 +151,7 @@ namespace TA_IRS_App
                     target = &*it;
                 }
                 if (!target || target->ipAddress.empty() || target->controlPort == 0 || target->controlPort > 65535 ||
-                    target->protocolDeviceId > 65535 || (target->protocolDeviceId >> 8) != 2 ||
-                    (target->protocolDeviceId & 0xff) == 0 || (target->protocolDeviceId & 0xff) == 255)
+                    target->protocolDeviceId > 65535)
                 { status = 404; return "{\"error\":\"TCCU configuration unavailable\"}"; }
                 if (!m_transport || !m_transport->ready()) { status = 503; return "{\"error\":\"train transport unavailable\"}"; }
                 TrainFrame frame = {};
@@ -175,33 +166,6 @@ namespace TA_IRS_App
                         request["command"].get<uint64_t>() > 255 ||
                         !TrainProtocol::setPiCommand(frame, static_cast<uint8_t>(request["command"].get<uint64_t>()), error))
                     { status = 400; return "{\"error\":\"invalid PI command\"}"; }
-                    if (!m_transport->send(frame, target->ipAddress, static_cast<unsigned short>(target->controlPort), error))
-                    { status = 503; return nlohmann::json({{"error", error}}).dump(); }
-                    status = 202;
-                    return "{\"status\":\"SENT\",\"confirmed\":false}";
-                }
-                if (action == "/train-information")
-                {
-                    if (!request.contains("timestamp") || !request["timestamp"].is_string() ||
-                        !request.contains("carIds") || !request["carIds"].is_array() ||
-                        request["carIds"].empty() || request["carIds"].size() > 3)
-                    { status = 400; return "{\"error\":\"timestamp and 1 to 3 carIds required\"}"; }
-                    std::vector<uint8_t> cars;
-                    for (size_t i = 0; i < request["carIds"].size(); ++i)
-                    {
-                        const nlohmann::json& item = request["carIds"][i];
-                        if (!item.is_number_unsigned() || item.get<uint64_t>() == 0 || item.get<uint64_t>() > 255)
-                        { status = 400; return "{\"error\":\"carIds must contain integers from 1 to 255\"}"; }
-                        const uint8_t car = static_cast<uint8_t>(item.get<uint64_t>());
-                        for (size_t j = 0; j < cars.size(); ++j)
-                            if (cars[j] == car) { status = 400; return "{\"error\":\"carIds must be unique\"}"; }
-                        cars.push_back(car);
-                    }
-                    std::vector<uint8_t> time;
-                    if (!parseTrainTime(request["timestamp"].get<std::string>(), time))
-                    { status = 400; return "{\"error\":\"invalid timestamp; expected YYYY-MM-DDTHH:MM:SS\"}"; }
-                    if (!TrainProtocol::setTrainInformation(frame, time, cars, static_cast<uint16_t>(trainId), error))
-                    { status = 409; return "{\"error\":\"invalid train configuration\"}"; }
                     if (!m_transport->send(frame, target->ipAddress, static_cast<unsigned short>(target->controlPort), error))
                     { status = 503; return nlohmann::json({{"error", error}}).dump(); }
                     status = 202;
@@ -227,10 +191,13 @@ namespace TA_IRS_App
                     const std::string text = request["text"].get<std::string>();
                     if (!TrainProtocol::setLiveText(frame, std::vector<uint8_t>(text.begin(), text.end()), error))
                     { status = 400; return nlohmann::json({{"error", error}}).dump(); }
-                    if (!m_transport->send(frame, target->ipAddress, static_cast<unsigned short>(target->controlPort), error))
-                    { status = 503; return nlohmann::json({{"error", error}}).dump(); }
-                    status = 202;
-                    return "{\"status\":\"SENT\",\"confirmed\":false}";
+                    frame.destinationDevice[0] = 0xff; frame.destinationDevice[1] = 0xff;
+                    const TrainRequestManager::WaitResult sent = m_transport->sendLiveText(frame, target->ipAddress,
+                        static_cast<unsigned short>(target->controlPort), error);
+                    if (sent == TrainRequestManager::TimedOut) { status = 504; return "{\"error\":\"live text acknowledgement timeout; outcome unknown\"}"; }
+                    if (sent != TrainRequestManager::Completed) { status = 503; return nlohmann::json({{"error", error.empty() ? "train transport unavailable" : error}}).dump(); }
+                    status = 200;
+                    return "{\"status\":\"ACKNOWLEDGED\",\"confirmed\":true}";
                 }
                 if (!request.contains("function") || !request["function"].is_number_unsigned() ||
                     !request.contains("start") || !request["start"].is_boolean() ||
@@ -246,23 +213,13 @@ namespace TA_IRS_App
                     static_cast<unsigned short>(target->controlPort), reply, error);
                 if (result == TrainRequestManager::TimedOut) { status = 504; return "{\"error\":\"train response timeout; outcome unknown\"}"; }
                 if (result != TrainRequestManager::Completed) { status = 503; return "{\"error\":\"train request unavailable\"}"; }
-                uint8_t replyFunction, replyResult, deviceId, deviceType;
-                if (!TrainProtocol::parseAudioReply(reply, replyFunction, replyResult, deviceId, deviceType, error) || replyResult > 1)
+                uint8_t replyFunction, replyResult;
+                std::string calleeInfo;
+                if (!TrainProtocol::parseAudioReply(reply, replyFunction, replyResult, calleeInfo, error) || replyResult > 1)
                 { status = 502; return "{\"error\":\"invalid train response\"}"; }
                 status = 200;
                 nlohmann::json response = {{"trainId", trainId}, {"carId", carId}, {"function", replyFunction},
-                    {"result", replyResult == 1 ? "PROCEED" : "REJECTED"},
-                    {"calleeDeviceId", deviceId}, {"calleeDeviceType", deviceType}};
-                if (replyResult == 1 && deviceId != 0 && deviceType != 0)
-                {
-                    const unsigned int protocolId = (static_cast<unsigned int>(deviceType) << 8) | deviceId;
-                    std::string extension;
-                    bool ambiguous = false;
-                    for (std::vector<TrainVoiceDevice>::const_iterator it = devices.begin(); it != devices.end(); ++it)
-                        if (it->trainId == trainId && it->carId == carId && it->protocolDeviceId == protocolId && !it->sipExtension.empty())
-                        { if (!extension.empty()) ambiguous = true; else extension = it->sipExtension; }
-                    if (!ambiguous && !extension.empty()) response["sipExtension"] = extension;
-                }
+                    {"result", replyResult == 1 ? "PROCEED" : "REJECTED"}, {"calleeInfo", calleeInfo}};
                 return response.dump();
             }
             if (method == "GET" && path == "/api/train-voice/trains")

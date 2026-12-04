@@ -21,13 +21,13 @@ namespace TA_IRS_App
         };
         if (frame.type == 0x02)
         {
-            uint8_t function, result, deviceId, deviceType;
-            if (!TrainProtocol::parseAudioReply(frame, function, result, deviceId, deviceType, error)) return false;
+            uint8_t function, result;
+            std::string calleeInfo;
+            if (!TrainProtocol::parseAudioReply(frame, function, result, calleeInfo, error)) return false;
             if (result != 2) { error = "Audio reply is not a reset"; return false; }
             eventType = "AudioFunctionReset";
             payload["audioFunction"] = function;
-            payload["deviceId"] = deviceId;
-            payload["deviceType"] = deviceType;
+            payload["calleeInfo"] = calleeInfo;
         }
         else if (frame.type == 0x06)
         {

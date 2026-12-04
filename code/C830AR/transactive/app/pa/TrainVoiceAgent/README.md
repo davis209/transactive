@@ -33,23 +33,26 @@ with the same ID returns 409. Delete is idempotent. Clients must serialize creat
 and delete for each call. POST /api/train-voice/trains/{trainId}/audio-requests accepts
 {"carId":101,"function":2,"start":true,"additional":0}; supported
 functions are 2, 4, 6, 10 and 11. It waits up to five seconds for 0x02; a
-timeout means the outcome is unknown. POST /api/train-voice/trains/{trainId}/live-text
-accepts {"carId":101,"text":"Hello"}; UTF-8 text is limited to 255 bytes,
-and an empty string stops display. HTTP 202 means only that UDP was sent.
-POST /api/train-voice/trains/{trainId}/md-commands accepts
-{"carId":101,"do0":0,"do1":0}; the bit meanings are pending protocol
-confirmation. It sends only on REST request; no periodic 0x0A is generated.
-0x0A has no confirmed acknowledgement, so 202 means UDP sent.
-POST /api/train-voice/trains/{trainId}/pi-commands accepts
-{"carId":101,"command":1}. Commands are 0 reset, 1 answer, 2 start
-listening, 3 end listening and 10 self-test. The UDP and protocol-header
-destination is the selected TCCU, which determines the PI. HTTP 202 means UDP
-was sent; TCCU forwarding and PI execution are not confirmed.
-POST /api/train-voice/trains/{trainId}/train-information accepts
-{"carId":101,"timestamp":"2026-05-15T20:30:40","carIds":[101,102]}.
-The caller supplies local time and one to three unique car IDs in formation
-order; car IDs must be 1-255. The train ID is supplied in the URL. Database
-configuration is used only to locate the destination TCCU. There is no periodic 0x0B.
+timeout means the outcome is unknown. Version 0x02 contains six ASCII callee
+bytes, returned exactly as calleeInfo (including any padding); the old device
+ID/type and automatic SIP lookup are not used. No retries are performed.
+POST /api/train-voice/trains/{trainId}/live-text accepts {"carId":101,"text":"Hello"}.
+The message uses UTF-8 byte length, destination device FF FF and the selected
+TCCU UDP endpoint. Requests are serialized globally; after sending, any valid
+0x26 received within five seconds is treated as an acknowledgement, without
+matching train, sender, request or sequence. HTTP 200 means an acknowledgement
+was observed, not that the text was displayed. Timeout returns HTTP 504 and
+means outcome unknown. No retry is performed.
+POST /api/train-voice/trains/{trainId}/md-commands accepts {"carId":101,"do0":0,"do1":0};
+it sends once on REST request, with no periodic transmission.
+POST /api/train-voice/trains/{trainId}/pi-commands accepts {"carId":101,"command":1}.
+Commands are 0 reset, 1 answer, 2 start listening, 3 end listening and 10 self-test.
+HTTP 202 means UDP was sent, not that TCCU or PI executed the command.
+The old train-information REST endpoint and CCW-originated 0x0B are removed.
+GET /api/train-voice/heartbeat, GET /api/train-voice/md-di and GET
+/api/train-voice/md-rs422 return latest 0x08/0x09/0x0D raw data per train/source IP/source device. Each item includes
+receivedAtUnixMs (UTC Unix milliseconds) and data (payload bytes). Empty list means no message received; state is memory-only and
+lost on restart. Valid 0x08/0x09/0x0D frames are stored without IP/source verification.
 
 0x03 PI state, 0x06 driver callback, 0x0C baggage detection and 0x02 reset are sent to Kafka. On reset,
 the agent publishes the event and does not automatically delete active-call records.

@@ -16,7 +16,7 @@ int main()
     frame.sourceDevice[1] = 2;
     frame.type = 2;
     frame.sequence = other->sequence;
-    frame.data = {2, 2, 1, 2, 0};
+    frame.data = {2, 2, 49, 50, 51, 52, 53, 54, 0};
     assert(manager.receive(frame) == TrainRequestManager::ResetEvent);
     frame.data[1] = 1;
     frame.data[0] = 6;
@@ -38,7 +38,7 @@ int main()
         TrainRequestManager::TicketPtr ticket = manager.reserve(train, 6, device);
         assert(ticket); tickets.push_back(ticket);
     }
-    frame.data = {6, 1, 1, 2, 0};
+    frame.data = {6, 1, 49, 50, 51, 52, 53, 54, 0};
     for (std::vector<TrainRequestManager::TicketPtr>::reverse_iterator it = tickets.rbegin(); it != tickets.rend(); ++it) {
         frame.sourceTrainId = (*it)->trainId; frame.sequence = (*it)->sequence;
         assert(manager.receive(frame) == TrainRequestManager::Matched);

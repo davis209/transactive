@@ -45,13 +45,12 @@ The value is UTF-8 JSON with eventType and payload. Every payload contains train
       2
     ],
     "audioFunction": 10,
-    "deviceId": 1,
-    "deviceType": 3
+    "calleeInfo": "123456"
   }
 }
 ```
 
-audioFunction is the numeric protocol value; deviceId and deviceType are 0x02 additional fields. Reset does not complete a waiting REST request. The agent publishes the event and does not automatically delete active-call records. The SIP client maintains them through REST.
+audioFunction is the numeric protocol value; calleeInfo contains the six ASCII bytes in 0x02. Reset does not complete a waiting REST request. The agent publishes the event and does not automatically delete active-call records. The SIP client maintains them through REST.
 
 ### PassengerIntercomStateChanged
 
