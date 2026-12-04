@@ -1,13 +1,26 @@
 # TrainVoiceAgent
 
+## CORS for direct browser access
+
+CORS allows any browser origin by default. Set `--rest-cors-origins` to a comma-separated
+list of exact browser origins, including scheme and non-default port, for example
+`--rest-cors-origins=http://10.1.2.30:8080,https://web.example.com`.
+Wildcards, `null`, paths, queries and trailing slashes are not accepted. Set
+`--rest-bind-address` to an accessible local interface when clients run on a
+different machine; by default it listens on 0.0.0.0. The server handles OPTIONS
+preflights and adds CORS headers to actual GET, POST and DELETE responses for
+listed origins, or any origin when the list is omitted. Cookies / credentialed CORS are not enabled. CORS does not
+provide authentication or prevent non-browser calls; restrict network access and
+provide appropriate authentication. The server has no built-in TLS.
+
 This is an initial implementation, not an operational agent. It contains the
 Generic Agent integration skeleton, REST listener, Kafka event publisher,
 PAPIS frame encoding and decoding, UDP socket, request correlation, event
 conversion and Radio_Cd-backed train/device and active-call database access.
-REST listens on 127.0.0.1 by default; /health reports HTTP 503 while train
+REST listens on 0.0.0.0 by default; /health reports HTTP 503 while train
 communication is not ready. This health check covers UDP readiness, not the
-database or Kafka. The server has no caller authentication or TLS; protect it
-with a trusted gateway. Configure the bind address with --rest-bind-address
+database or Kafka. The server has no caller authentication or TLS; deploy it
+with appropriate network access control and authentication. Configure the bind address with --rest-bind-address
 and the port with --rest-port (default 8094). The Kafka producer uses --kafka-servers
 and --kafka-topic-prefix (default trainvoice); events use <prefix>.events and
 an empty record key. Successful publication means queued locally, not delivered.

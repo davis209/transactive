@@ -4,7 +4,7 @@ This guide describes the current implementation for Web SIP clients and integrat
 
 ## 1 Connectivity and conventions
 
-The default address is http://127.0.0.1:8094. Configure --rest-bind-address and --rest-port as needed. Requests and responses use JSON; POST requests use Content-Type: application/json. The request-body limit is 1 MiB. The server has no caller authentication or TLS; place it behind a trusted gateway. Configure CORS at the gateway for cross-origin browser access. Paths are matched exactly; do not append query strings.
+By default the server binds to 0.0.0.0:8094 on all interfaces; locally it is reachable at http://127.0.0.1:8094. Configure --rest-bind-address and --rest-port as needed. Requests and responses use JSON; POST requests use Content-Type: application/json. The request-body limit is 1 MiB. The server has no caller authentication or TLS; deployment must provide appropriate network access control and authentication. Direct cross-origin browser access is allowed from any origin by default; an Agent CORS allowlist can restrict origins. Paths are matched exactly; do not append query strings.
 
 Both Control and Monitor modes can send train commands once UDP is bound; only Control publishes Kafka events. Train IDs range from 1 to 254. Each POST requires a positive integer carId and exactly one enabled TCCU configured with a valid IP, port and protocol device ID (for example 0x0201 is TCCU index 1).
 
@@ -24,6 +24,18 @@ Both Control and Monitor modes can send train commands once UDP is bound; only C
 | GET | /api/train-voice/heartbeat | Get latest raw 0x08 messages |
 | GET | /api/train-voice/md-di | Get latest raw 0x09 messages |
 | GET | /api/train-voice/md-rs422 | Get latest raw 0x0D messages |
+
+### Direct cross-origin browser access
+
+CORS allows any browser origin by default (`Access-Control-Allow-Origin: *`). To restrict origins, configure a comma-separated allowlist using `--rest-cors-origins`, for example:
+
+```text
+--rest-bind-address=10.1.2.40
+--rest-port=8094
+--rest-cors-origins=http://10.1.2.30:8080,https://web.example.com
+```
+
+Origins must match the browser Origin scheme, host and port exactly. Paths, trailing slashes, wildcard origins and `null` are not accepted. The default bind address `0.0.0.0` listens on all local interfaces; specify a local address to restrict it. Allowed OPTIONS preflights return 204; with an allowlist, other origins return 403. GET, POST and DELETE responses receive CORS headers for allowed origins. Credentialed CORS with cookies is not enabled. CORS is not authentication and does not stop non-browser clients; restrict access separately. The Agent has no built-in TLS.
 
 ## 2 GET /health
 

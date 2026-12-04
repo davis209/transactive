@@ -45,8 +45,9 @@ namespace TA_IRS_App
             m_readService.reset(new TrainVoiceReadService(m_transport.get()));
             m_restController.reset(new TrainRestController(m_readService.get()));
             std::string restBind = TA_Base_Core::RunParams::getInstance().get("--rest-bind-address");
-            if (restBind.empty()) restBind = "127.0.0.1";
-            m_restServer.reset(new TrainRestServer(restBind, static_cast<unsigned short>(port), *m_restController));
+            if (restBind.empty()) restBind = "0.0.0.0";
+            const std::string corsOrigins = TA_Base_Core::RunParams::getInstance().get("--rest-cors-origins");
+            m_restServer.reset(new TrainRestServer(restBind, static_cast<unsigned short>(port), *m_restController, corsOrigins));
             m_restServer->start();
         }
         m_genericAgent->run();

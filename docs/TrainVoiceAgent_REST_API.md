@@ -4,7 +4,7 @@
 
 ## 1 接入与约定
 
-默认地址为 http://127.0.0.1:8094；可使用 --rest-bind-address 和 --rest-port 修改。请求和响应使用 JSON；POST 请求头使用 Content-Type: application/json。请求体上限为 1 MiB。服务没有内置调用者认证或 TLS，应部署在受信任的网关之后。浏览器跨域访问需要在网关配置 CORS。当前使用精确路径匹配，勿附加查询字符串。
+默认监听 0.0.0.0:8094，即所有本机网卡；本机可通过 http://127.0.0.1:8094 访问；可使用 --rest-bind-address 和 --rest-port 修改。请求和响应使用 JSON；POST 请求头使用 Content-Type: application/json。请求体上限为 1 MiB。服务没有内置调用者认证或 TLS，必须由部署环境提供合适的网络访问控制和身份认证。默认允许任意浏览器来源跨域访问；也可以在 Agent 中配置 CORS 白名单。当前使用精确路径匹配，勿附加查询字符串。
 
 Control 和 Monitor 模式均可发送列车命令，前提是 UDP 已绑定；仅 Control 模式发布 Kafka 事件。列车 ID 范围为 1 至 254。每个 POST 必须提供正整数 carId；数据库中该列车车辆必须恰有一个启用的 TCCU，且配置有效 IP、端口和协议设备 ID（例如 0x0201 表示 TCCU 编号 1）。
 
@@ -24,6 +24,18 @@ Control 和 Monitor 模式均可发送列车命令，前提是 UDP 已绑定；�
 | GET | /api/train-voice/heartbeat | 查询最新 0x08 原始消息 |
 | GET | /api/train-voice/md-di | 查询最新 0x09 原始消息 |
 | GET | /api/train-voice/md-rs422 | 查询最新 0x0D 原始消息 |
+
+### 浏览器直接跨域访问
+
+默认允许任意浏览器来源（`Access-Control-Allow-Origin: *`），不需要配置白名单。若需要限制来源，可通过启动参数 `--rest-cors-origins` 配置允许的前端来源，多个来源以逗号分隔，例如：
+
+```text
+--rest-bind-address=10.1.2.40
+--rest-port=8094
+--rest-cors-origins=http://10.1.2.30:8080,https://web.example.com
+```
+
+来源需与浏览器 Origin 的协议、主机和端口完全一致，不能包含路径、末尾斜杠、通配符或 `null`。REST 默认绑定 `0.0.0.0`，监听所有本机网卡；可将 `--rest-bind-address` 设为指定网卡地址。允许的 OPTIONS 预检返回 204；设置白名单时，不在白名单的来源返回 403；实际 GET、POST、DELETE 响应对允许来源附加 CORS 响应头。当前不支持携带 Cookie 的跨域凭据。CORS 不是身份认证，不会阻止非浏览器客户端访问，部署时需要另行限制访问。Agent 当前不提供内置 TLS。
 
 ## 2 GET /health
 
