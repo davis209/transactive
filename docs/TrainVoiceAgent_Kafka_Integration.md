@@ -6,7 +6,7 @@
 
 所有事件使用一个 Topic：<prefix>.events。默认前缀是 trainvoice，默认 Topic 为 trainvoice.events；通过 --kafka-topic-prefix 修改前缀，通过 --kafka-servers 配置 bootstrap.servers。所有 record 的 Key 均为空字符串。
 
-Value 为 UTF-8 JSON，由 eventType 和 payload 组成。payload 包含 trainId、sequenceNumber、sourceDeviceBytes；后者是报文源设备 ID 的两个原始字节，不是 SIP 号码。没有统一的事件 ID、时间戳或 location 字段。
+Value 为 UTF-8 JSON，由 eventType 和 payload 组成。payload 包含 trainId、sequenceNumber、sourceDeviceId、destinationDeviceId 和 sourceDeviceBytes。两个设备 ID 是由报文头对应的两个字节按 (字节[1] << 8) | 字节[0] 组合的无符号整数；示例目标设备字节为 [1, 128]。sourceDeviceBytes 是报文源设备 ID 的两个原始字节，不是 SIP 号码。没有统一的事件 ID、时间戳或 location 字段。
 
 ```json
 {
@@ -14,6 +14,8 @@ Value 为 UTF-8 JSON，由 eventType 和 payload 组成。payload 包含 trainId
   "payload": {
     "trainId": 1,
     "sequenceNumber": 23,
+    "sourceDeviceId": 513,
+    "destinationDeviceId": 32769,
     "sourceDeviceBytes": [
       1,
       2
@@ -40,6 +42,8 @@ Value 为 UTF-8 JSON，由 eventType 和 payload 组成。payload 包含 trainId
   "payload": {
     "trainId": 1,
     "sequenceNumber": 23,
+    "sourceDeviceId": 513,
+    "destinationDeviceId": 32769,
     "sourceDeviceBytes": [
       1,
       2
@@ -60,6 +64,8 @@ audioFunction 是协议数字值；calleeInfo 是 0x02 的 6 字节 ASCII 字段
   "payload": {
     "trainId": 1,
     "sequenceNumber": 24,
+    "sourceDeviceId": 513,
+    "destinationDeviceId": 32769,
     "sourceDeviceBytes": [
       1,
       2
@@ -80,6 +86,8 @@ state：0 空闲、1 激活、2 CCW 通话、3 CCW 监听、4 自检。selfTestS
   "payload": {
     "trainId": 1,
     "sequenceNumber": 25,
+    "sourceDeviceId": 513,
+    "destinationDeviceId": 32769,
     "sourceDeviceBytes": [
       1,
       2

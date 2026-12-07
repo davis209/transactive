@@ -6,7 +6,7 @@ This guide describes current event output for Web backends and consumers. Integr
 
 All events use one topic: <prefix>.events. The default prefix is trainvoice and the default topic is trainvoice.events. Set --kafka-topic-prefix for a different prefix and --kafka-servers for bootstrap.servers. Every record has an empty-string key.
 
-The value is UTF-8 JSON with eventType and payload. Every payload contains trainId, sequenceNumber and sourceDeviceBytes. The latter contains the two raw source-device bytes, not a SIP number. The envelope has no common event ID, timestamp or location.
+The value is UTF-8 JSON with eventType and payload. Every payload contains trainId, sequenceNumber, sourceDeviceId, destinationDeviceId and sourceDeviceBytes. Both device IDs are unsigned integers formed from the two header bytes as (byte[1] << 8) | byte[0]; the example destination bytes are [1, 128]. The latter contains the two raw source-device bytes, not a SIP number. The envelope has no common event ID, timestamp or location.
 
 ```json
 {
@@ -14,6 +14,8 @@ The value is UTF-8 JSON with eventType and payload. Every payload contains train
   "payload": {
     "trainId": 1,
     "sequenceNumber": 23,
+    "sourceDeviceId": 513,
+    "destinationDeviceId": 32769,
     "sourceDeviceBytes": [
       1,
       2
@@ -40,6 +42,8 @@ The value is UTF-8 JSON with eventType and payload. Every payload contains train
   "payload": {
     "trainId": 1,
     "sequenceNumber": 23,
+    "sourceDeviceId": 513,
+    "destinationDeviceId": 32769,
     "sourceDeviceBytes": [
       1,
       2
@@ -60,6 +64,8 @@ audioFunction is the numeric protocol value; calleeInfo contains the six ASCII b
   "payload": {
     "trainId": 1,
     "sequenceNumber": 24,
+    "sourceDeviceId": 513,
+    "destinationDeviceId": 32769,
     "sourceDeviceBytes": [
       1,
       2
@@ -80,6 +86,8 @@ state: 0 idle, 1 activated, 2 CCW talk, 3 CCW listening, 4 self-test. selfTestSt
   "payload": {
     "trainId": 1,
     "sequenceNumber": 25,
+    "sourceDeviceId": 513,
+    "destinationDeviceId": 32769,
     "sourceDeviceBytes": [
       1,
       2

@@ -17,6 +17,8 @@ namespace TA_IRS_App
         nlohmann::json payload = {
             {"trainId", frame.sourceTrainId},
             {"sequenceNumber", frame.sequence},
+            {"sourceDeviceId", (static_cast<unsigned int>(frame.sourceDevice[1]) << 8) | frame.sourceDevice[0]},
+            {"destinationDeviceId", (static_cast<unsigned int>(frame.destinationDevice[1]) << 8) | frame.destinationDevice[0]},
             {"sourceDeviceBytes", {frame.sourceDevice[0], frame.sourceDevice[1]}}
         };
         if (frame.type == 0x02)
