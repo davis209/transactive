@@ -22,7 +22,7 @@
 
 using namespace TA_Base_Core;
 
-const size_t TABLE_1204_RECORD_SIZE = 200;
+const size_t TABLE_1204_RECORD_SIZE = TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID * 8;
 
 namespace TA_IRS_App
 {
@@ -41,7 +41,7 @@ namespace TA_IRS_App
     TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage Table1204::getLocalCoverage(unsigned int sourceId)
         //throw ( TA_Base_Core::PasConnectionException )
     {
-        TA_ASSERT(sourceId <= TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSRCID, "sourceId out of bounds");
+        TA_ASSERT(sourceId > 0 && sourceId <= MAXSRCID, "sourceId out of bounds");
 
         ThreadGuard guard(m_lock);
 
@@ -49,7 +49,10 @@ namespace TA_IRS_App
 
         TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage coverage;
 
-        PasHelpers::instance().globalCoverageBitmapsToCoverage(reinterpret_cast<std::uint32_t*>(&m_buffer[offset]), coverage);
+        std::vector<std::uint64_t> bitmaps(TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID);
+        for (size_t i = 0; i < bitmaps.size(); ++i)
+            bitmaps[i] = PasHelpers::instance().get64bit(m_buffer, offset + i * 8);
+        PasHelpers::instance().globalCoverageBitmapsToCoverage(bitmaps.data(), coverage);
 
         return coverage;
     }

@@ -13,6 +13,7 @@
  */
 
 #include "pch.h"
+#include "PasProtocolLimits.h"
 #include "Table350.h"
 #include "PasHelpers.h"
 #include "PasTableManager.h"
@@ -126,8 +127,7 @@ namespace TA_IRS_App
     {
         LOG_SCOPE("WriteTable350::writeTable");
 
-        TA_ASSERT(m_messages.length() > 0 && m_messages.length() <= TA_Base_Bus::IPAAgentCorbaDef::PA_MAXMSGSEQ, "messages contains 0 or more than PA_MAXMSGSEQ dva messages");
-        TA_ASSERT(TA_Base_Bus::IPAAgentCorbaDef::PA_MAXMSGSEQ == 4, "Assumption TA_Base_Bus::IPAAgentCorbaDef::PA_MAXMSGSEQ == 4 is false");
+        TA_ASSERT(m_messages.length() > 0 && m_messages.length() <= TA_IRS_App::PasProtocolLimits::MESSAGES_PER_SEQUENCE, "A sequence must contain between 1 and 4 DVA messages");
 
         unsigned short messageIds[4];
 

@@ -146,10 +146,10 @@ namespace TA_IRS_App
     {
         LOG_SCOPE("WriteTable1301::writeTable");
 
-        // Need a buffer for PA_MAXSTNID x 32bits
-        std::uint32_t* globalCoverageBitmaps = reinterpret_cast<std::uint32_t*>(::calloc(TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID, 4));
+        // Need a buffer for PA_MAXSTNID x 64bits
+        std::vector<std::uint64_t> globalCoverageBitmaps(TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID, 0);
 
-        PasHelpers::instance().coverageToGlobalCoverageBitmaps(m_zones, globalCoverageBitmaps);
+        PasHelpers::instance().coverageToGlobalCoverageBitmaps(m_zones, globalCoverageBitmaps.data());
 
         // ReEntrant as this will also be guarded in the write() call.
         ThreadGuard guard(m_table.m_lock);
@@ -165,13 +165,13 @@ namespace TA_IRS_App
 
         for (int stationId = 1; stationId <= TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID; ++stationId)
         {
-            PasHelpers::instance().set32bit(m_table.m_buffer, offset, globalCoverageBitmaps[stationId - 1]);
-            offset += 4;
+            PasHelpers::instance().set64bit(m_table.m_buffer, offset, globalCoverageBitmaps[stationId - 1]);
+            offset += 8;
         }
 
-        // Free the buffer before anything bad can happen
-        ::free(globalCoverageBitmaps);
-        globalCoverageBitmaps = NULL;
+        // No playback target unless the caller specifies one.
+        PasHelpers::instance().set16bit(m_table.m_buffer, offset, 0);
+
 
         m_future.set(PASConnection::getInstance()->writeTable(m_table.TABLE_NUMBER,
                                                               m_table.m_buffer,

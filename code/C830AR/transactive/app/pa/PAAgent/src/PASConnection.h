@@ -225,7 +225,7 @@ namespace TA_IRS_App
          * @param maxBytesToRead   The number of bytes read.
          * @return                 The number of characters actually written.
          */
-        int read(std::uint8_t* buffer, unsigned int* totalBytesRead, const unsigned int bufferLength, unsigned int maxBytesToRead);
+        int read(std::uint8_t* buffer, unsigned int* totalBytesRead, const unsigned int bufferLength, unsigned int maxBytesToRead, unsigned int timeoutInMSecs = 0);
         //throw(TA_Base_Core::PasConnectionException);
 
     public:

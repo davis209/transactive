@@ -34,7 +34,7 @@ namespace TA_IRS_App
             m_zones(),
             m_globalCoverageBitmaps(0)
         {
-            m_globalCoverageBitmaps = reinterpret_cast<std::uint32_t*>(::calloc(TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID, sizeof(std::uint32_t)));
+            m_globalCoverageBitmaps = reinterpret_cast<std::uint64_t*>(::calloc(TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID, sizeof(std::uint64_t)));
         }
 
         // Copy constructor for templates
@@ -49,8 +49,8 @@ namespace TA_IRS_App
             m_zones(copy.m_zones),
             m_globalCoverageBitmaps(0)
         {
-            m_globalCoverageBitmaps = reinterpret_cast<std::uint32_t*>(::calloc(TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID, 4));
-            ::memcpy(m_globalCoverageBitmaps, copy.m_globalCoverageBitmaps, TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID * sizeof(std::uint32_t));
+            m_globalCoverageBitmaps = reinterpret_cast<std::uint64_t*>(::calloc(TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID, sizeof(std::uint64_t)));
+            ::memcpy(m_globalCoverageBitmaps, copy.m_globalCoverageBitmaps, TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID * sizeof(std::uint64_t));
         }
 
         virtual ~GlobalMessageSequenceDescription()
@@ -67,7 +67,7 @@ namespace TA_IRS_App
         TA_Base_Core::DateTime                          m_stopTime = 0;
         bool                                            m_isEventTriggered = false;
         TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage     m_zones;
-        std::uint32_t* m_globalCoverageBitmaps;
+        std::uint64_t* m_globalCoverageBitmaps;
     };
 
     class Table1303 : public AbstractPASTable

@@ -24,7 +24,7 @@
 
 using namespace TA_Base_Core;
 
-const size_t TABLE_1303_RECORD_SIZE                 = 222;
+const size_t TABLE_1303_RECORD_SIZE                 = 22 + TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID * 8;
 
 const size_t TABLE_1303_CHIME_SUB_OFFSET            = 0;
 const size_t TABLE_1303_DVA_MESSAGE_1_SUB_OFFSET    = 1;
@@ -62,7 +62,7 @@ namespace TA_IRS_App
 
         unsigned long offset = 0;
         unsigned long messageId = 0;
-        std::uint32_t localCoverageBitmap = 0;
+        std::uint64_t localCoverageBitmap = 0;
 
         for (int sequenceIdMinus1 = 0; sequenceIdMinus1 < MAXMSGSEQ; ++sequenceIdMinus1)
         {
@@ -106,9 +106,9 @@ namespace TA_IRS_App
 
             for (int stationId = 1; stationId <= MAXSTNID; ++stationId)
             {
-                localCoverageBitmap = PasHelpers::instance().get32bit(m_buffer, offset + TABLE_1303_RECORD_SIZE * sequenceIdMinus1);
+                localCoverageBitmap = PasHelpers::instance().get64bit(m_buffer, offset + TABLE_1303_RECORD_SIZE * sequenceIdMinus1);
                 m_messageSequenceDescriptions[sequenceIdMinus1].m_globalCoverageBitmaps[stationId - 1] = localCoverageBitmap;
-                offset += 4;
+                offset += 8;
             }
 
             PasHelpers::instance().globalCoverageBitmapsToCoverage(

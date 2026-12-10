@@ -116,12 +116,6 @@ namespace TA_IRS_App
                                                 m_processScheduler,
                                                 m_pasTableManager));
 
-        m_socketScheduler.post(new ReadTable570(m_pasTableManager.getTable570(),
-                                                m_pasTableManager.getTable560(),
-                                                m_socketScheduler,
-                                                m_processScheduler,
-                                                m_pasTableManager));
-
         m_socketScheduler.post(new ReadTable590(m_pasTableManager.getTable590(),
                                                 m_pasTableManager.getTable560(),
                                                 m_socketScheduler,
@@ -218,6 +212,12 @@ namespace TA_IRS_App
                                                     m_pasTableManager));
 
             // Schedule an initial read
+            m_socketScheduler.post(new ReadTable1303(m_pasTableManager.getTable1303(),
+                                                     m_pasTableManager.getTable560(),
+                                                     m_socketScheduler,
+                                                     m_processScheduler,
+                                                     m_pasTableManager));
+
             m_socketScheduler.post(new ReadTable1204(m_pasTableManager.getTable1204(),
                                                      m_pasTableManager.getTable560(),
                                                      m_socketScheduler,

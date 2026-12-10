@@ -24,6 +24,8 @@
 #include "core/message/types/PAAgentComms_MessageTypes.h"
 #include "core/message/src/CommsMessageSender.h"
 #include <malloc.h>
+#include <algorithm>
+#include <cstring>
 
 using namespace TA_Base_Core;
 using namespace TA_Base_Bus;
@@ -34,11 +36,11 @@ namespace TA_IRS_App
                        TA_IRS_Bus::Scheduler& processScheduler,
                        unsigned long locationKey,
                        IPasEventSource& eventSource)
-        : AbstractWriteablePASTable(604)
+        : AbstractWriteablePASTable(CachedConfig::getInstance()->getIsMaster() ? 1604 : 604)
         , m_minMessageId(0)
         , m_maxMessageId(0)
         , m_locationKey(locationKey)
-        , m_isSynchronised(false)
+        , m_isSynchronised(CachedConfig::getInstance()->getIsMaster())
         , m_socketScheduler(socketScheduler)
         , m_processScheduler(processScheduler)
         , m_pasEventSource(eventSource)
@@ -132,12 +134,24 @@ namespace TA_IRS_App
                     // We deliberately nullify record.m_type here so the code below will be called
                 }
 
-                if (getAdhocType(messageId) != record.m_type)
+                const char newType = getAdhocType(messageId);
+                std::string newLabel = record.m_label;
+                if (CachedConfig::getInstance()->getIsMaster())
+                {
+                    const size_t offset = (messageId - m_minMessageId) * 41;
+                    newLabel.assign(reinterpret_cast<const char*>(m_buffer + offset), 40);
+                    const size_t end = newLabel.find_last_not_of(" \0", std::string::npos, 2);
+                    newLabel = end == std::string::npos ? "" : newLabel.substr(0, end + 1);
+                    if (newType == 'X') newLabel.clear();
+                    else if (newLabel.empty()) newLabel = record.m_label;
+                }
+                if (newType != record.m_type || newLabel != record.m_label)
                 {
                     char oldType = record.m_type;
                     std::string oldLabel = record.m_label;
 
-                    record.m_type = getAdhocType(messageId);
+                    record.m_type = newType;
+                    record.m_label = newLabel;
 
                     if (record.m_type == 'X')
                     {
@@ -234,6 +248,12 @@ namespace TA_IRS_App
     void Table604::setTableDataAndWrite(unsigned int messageKey, char messageType)
         //throw ( TA_Base_Core::PasWriteErrorException, TA_Base_Core::PasConnectionException, TA_Base_Core::DatabaseException )
     {
+        const TA_IRS_Bus::StationDvaMessageRecord record = TA_IRS_Bus::CachedMaps::getInstance()->getStationDvaMessageRecordFromKey(messageKey);
+        setTableDataAndWrite(messageKey, messageType, record.m_label);
+    }
+
+    void Table604::setTableDataAndWrite(unsigned int messageKey, char messageType, const std::string& messageLabel)
+    {
         LOG_SCOPE("Table604::setTableDataAndWrite");
 
         int adhocOffset = PasHelpers::instance().getAdhocOffset(messageKey);
@@ -246,16 +266,39 @@ namespace TA_IRS_App
 
         TA_ASSERT(adhocOffset < NBADHOC, "adhocOffset out of bounds");
 
+        ACE_Future<int> future;
+        {
         ThreadGuard guardWrite(m_lock);
 
-        PasHelpers::instance().set8bit(m_buffer, adhocOffset, messageType);
+        if (CachedConfig::getInstance()->getIsMaster())
+        {
+            if (!m_hasTableData)
+                TA_THROW(TA_Base_Core::PasConnectionException("Table 1604 has not been read", TA_Base_Core::DISCONNECTED));
+            const size_t offset = static_cast<size_t>(adhocOffset) * 41;
+            const size_t length = (std::min)(messageLabel.size(), static_cast<size_t>(40));
+            ::memset(m_buffer + offset, ' ', 40);
+            ::memcpy(m_buffer + offset, messageLabel.data(), length);
+            PasHelpers::instance().set8bit(m_buffer, offset + 40, messageType);
+        }
+        else
+        {
+            PasHelpers::instance().set8bit(m_buffer, adhocOffset, messageType);
+        }
 
         WriteTable604* event = new WriteTable604(*this,
+                                                 future,
                                                  m_socketScheduler,
                                                  m_processScheduler,
                                                  m_pasEventSource);
         addWriteEvent(*event);
         m_socketScheduler.post(event);
+        }
+
+        int result = -1;
+        ACE_Time_Value timeout(10, 0);
+        timeout += ACE_OS::gettimeofday();
+        if (future.get(result, &timeout) == -1 || result != AbstractPASTable::PAS_ERR_OK)
+            TA_THROW(TA_Base_Core::PasWriteErrorException(result, "Table 604/1604 write failed or timed out"));
     }
 
     char Table604::getAdhocType(unsigned int messageId)
@@ -269,7 +312,8 @@ namespace TA_IRS_App
 
         ThreadGuard guard(m_lock);
 
-        char messageType = PasHelpers::instance().get8bit(m_buffer, adhocOffset);
+        const size_t offset = CachedConfig::getInstance()->getIsMaster() ? adhocOffset * 41 + 40 : adhocOffset;
+        char messageType = PasHelpers::instance().get8bit(m_buffer, offset);
 
         // Verify type
         if (messageType != 'E' &&
@@ -337,11 +381,13 @@ namespace TA_IRS_App
                                                 m_table.m_buffer,
                                                 m_table.BUFFER_SIZE);
 
+        m_table.m_hasTableData = true;
         m_processScheduler.post(new ProcessTable604(m_table));
 
+        const bool isMaster = CachedConfig::getInstance()->getIsMaster();
         m_table560.resetFlags(this,
-                              Table560::TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET,
-                              Table560::TABLE_560_TABLE_604_FLAG_B_BIT_OFFSET);
+                              isMaster ? Table560::TABLE_560_TABLE_1604_FLAG_A_BIT_OFFSET : Table560::TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET,
+                              isMaster ? Table560::TABLE_560_TABLE_1604_FLAG_B_BIT_OFFSET : Table560::TABLE_560_TABLE_604_FLAG_B_BIT_OFFSET);
     }
 
     ProcessTable604::ProcessTable604(Table604& table)
@@ -366,20 +412,22 @@ namespace TA_IRS_App
     }
 
     WriteTable604::WriteTable604(Table604& table,
+                                 ACE_Future<int>& future,
                                  TA_IRS_Bus::Scheduler& socketScheduler,
                                  TA_IRS_Bus::Scheduler& processScheduler,
                                  IPasEventSource& eventSource)
-        : PASWriteEvent(table, socketScheduler, processScheduler, eventSource)
+        : PASWriteEvent(table, future, socketScheduler, processScheduler, eventSource)
         , m_table(table)
     {
     }
 
     WriteTable604::WriteTable604(ACE_Time_Value timeToExpire,
                                  Table604& table,
+                                 ACE_Future<int>& future,
                                  TA_IRS_Bus::Scheduler& socketScheduler,
                                  TA_IRS_Bus::Scheduler& processScheduler,
                                  IPasEventSource& eventSource)
-        : PASWriteEvent(timeToExpire, table, socketScheduler, processScheduler, eventSource)
+        : PASWriteEvent(timeToExpire, table, future, socketScheduler, processScheduler, eventSource)
         , m_table(table)
     {
     }
@@ -390,15 +438,17 @@ namespace TA_IRS_App
 
         ThreadGuard guard(m_table.m_lock);
 
-        PASConnection::getInstance()->writeTable(m_table.TABLE_NUMBER,
-                                                 m_table.m_buffer,
-                                                 m_table.BUFFER_SIZE);
+        const int result = PASConnection::getInstance()->writeTable(m_table.TABLE_NUMBER,
+                                                                    m_table.m_buffer,
+                                                                    m_table.BUFFER_SIZE);
+        m_future.set(result);
     }
 
     PASWriteEvent* WriteTable604::recreateEvent(ACE_Time_Value timeToExpire)
     {
         return new WriteTable604(timeToExpire,
                                  m_table,
+                                 m_future,
                                  m_socketScheduler,
                                  m_processScheduler,
                                  m_pasEventSource);

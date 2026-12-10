@@ -13,6 +13,7 @@
  */
 
 #include "pch.h"
+#include "PasProtocolLimits.h"
 #include "AbstractBroadcast.h"
 #include "CachedConfig.h"
 #include "PasHelpers.h"
@@ -259,11 +260,11 @@ void PasHelpers::keysToLocalCoverageBitmap(const Keys& keys, std::uint64_t& loca
     FUNCTION_EXIT;
 }
 
-void PasHelpers::keysToGlobalCoverageBitmaps(const Keys& keys, std::uint32_t* globalCoverageBitmaps)
+void PasHelpers::keysToGlobalCoverageBitmaps(const Keys& keys, std::uint64_t* globalCoverageBitmaps)
 {
     FUNCTION_ENTRY("keysToGlobalCoverageBitmaps");
 
-    std::uint32_t* localCoverageBitmap;
+    std::uint64_t* localCoverageBitmap;
 
     for (Keys::const_iterator it = keys.begin(); it != keys.end(); ++it)
     {
@@ -273,12 +274,14 @@ void PasHelpers::keysToGlobalCoverageBitmaps(const Keys& keys, std::uint32_t* gl
             unsigned long locationKey = CachedMaps::getInstance()->getPaZoneLocationKeyFromKey(*it);
             unsigned int stationId = CachedMaps::getInstance()->getPasStationIdFromLocationKey(locationKey);
 
+            if (stationId < 1 || stationId > TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID)
+                TA_THROW(CachedMappingNotFoundException("PAS stationId is out of range"));
             localCoverageBitmap = &globalCoverageBitmaps[stationId - 1];
 
-            if (zoneId >= 1 && zoneId <= 32)
+            if (zoneId >= 1 && zoneId <= 64)
             {
-                // zoneId is between 1 and 32 inclusive - so we set the appropriate bit
-                *localCoverageBitmap |= 1UL << (zoneId - 1);
+                // zoneId is between 1 and 64 inclusive - so we set the appropriate bit
+                *localCoverageBitmap |= 1ULL << (zoneId - 1);
             }
             else
             {
@@ -360,7 +363,7 @@ void PasHelpers::localCoverageBitmapToKeys(std::uint64_t localCoverageBitmap, Ke
     FUNCTION_EXIT;
 }
 
-void PasHelpers::globalCoverageBitmapsToKeys(const std::uint32_t* globalCoverageBitmaps, Keys& keys)
+void PasHelpers::globalCoverageBitmapsToKeys(const std::uint64_t* globalCoverageBitmaps, Keys& keys)
 {
     FUNCTION_ENTRY("globalCoverageBitmapsToKeys");
 
@@ -368,7 +371,7 @@ void PasHelpers::globalCoverageBitmapsToKeys(const std::uint32_t* globalCoverage
 
     for (int stationId = 1; stationId <= TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID; ++stationId)
     {
-        std::uint32_t localCoverageBitmap = globalCoverageBitmaps[stationId - 1];
+        std::uint64_t localCoverageBitmap = globalCoverageBitmaps[stationId - 1];
         unsigned long locationKey(-1);
 
         try
@@ -382,9 +385,9 @@ void PasHelpers::globalCoverageBitmapsToKeys(const std::uint32_t* globalCoverage
             continue;
         }
 
-        for (int bit = 0; bit < 32; ++bit)
+        for (int bit = 0; bit < 64; ++bit)
         {
-            if ((localCoverageBitmap & (1UL << bit)) == 0)
+            if ((localCoverageBitmap & (1ULL << bit)) == 0)
             {
                 // Bit is not set so we continue
                 continue;
@@ -453,7 +456,7 @@ void PasHelpers::localCoverageBitmapToCoverage(std::uint64_t localCoverageBitmap
     FUNCTION_EXIT;
 }
 
-void PasHelpers::coverageToGlobalCoverageBitmaps(const TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage, std::uint32_t* globalCoverageBitmaps)
+void PasHelpers::coverageToGlobalCoverageBitmaps(const TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage, std::uint64_t* globalCoverageBitmaps)
 {
     FUNCTION_ENTRY("coverageToGlobalCoverageBitmaps");
 
@@ -464,7 +467,7 @@ void PasHelpers::coverageToGlobalCoverageBitmaps(const TA_Base_Bus::IPAAgentCorb
     FUNCTION_EXIT;
 }
 
-void PasHelpers::globalCoverageBitmapsToCoverage(const std::uint32_t* globalCoverageBitmaps, TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage)
+void PasHelpers::globalCoverageBitmapsToCoverage(const std::uint64_t* globalCoverageBitmaps, TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage)
 {
     FUNCTION_ENTRY("globalCoverageBitmapsToCoverage");
 
@@ -648,8 +651,8 @@ int PasHelpers::getAdhocOffset(unsigned long messageKey)
         else
         {
             // Normal station
-            adhocMessageOffset = messageId - TA_Base_Bus::IPAAgentCorbaDef::PA_NBPREREC
-                - TA_Base_Bus::IPAAgentCorbaDef::PA_NBADHOC
+            adhocMessageOffset = messageId - TA_IRS_App::PasProtocolLimits::PRERECORDED_MESSAGES
+                - TA_IRS_App::PasProtocolLimits::ADHOC_MESSAGES
                 - 1;
         }
     }

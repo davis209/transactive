@@ -13,6 +13,7 @@
  */
 
 #include "pch.h"
+#include "PasProtocolLimits.h"
 #include "BroadcastManager.h"
 #include "BroadcastWorker.h"
 #include "CachedConfig.h"
@@ -1654,7 +1655,7 @@ namespace TA_IRS_App
         // Check if the messageKey is an adhoc message
         int adhocOffset = PasHelpers::instance().getAdhocOffset(messageKey);
 
-        if (adhocOffset < 0 || adhocOffset >= TA_Base_Bus::IPAAgentCorbaDef::PA_NBADHOC)
+        if (adhocOffset < 0 || adhocOffset >= TA_IRS_App::PasProtocolLimits::ADHOC_MESSAGES)
         {
             // out of range
             TA_THROW(BadParameterException("The specified message is not an ad-hoc message"));
@@ -1783,7 +1784,7 @@ namespace TA_IRS_App
         // Check if the messageKey is an adhoc message
         int adhocOffset = PasHelpers::instance().getAdhocOffset(messageKey);
 
-        if (adhocOffset < 0 || adhocOffset >= TA_Base_Bus::IPAAgentCorbaDef::PA_NBADHOC)
+        if (adhocOffset < 0 || adhocOffset >= TA_IRS_App::PasProtocolLimits::ADHOC_MESSAGES)
         {
             // out of range
 
@@ -1800,7 +1801,26 @@ namespace TA_IRS_App
             return;
         }
 
-        // Good to go
+        // Table 1604 carries a 40-byte label at the OCC.
+        if (CachedConfig::getInstance()->getIsMaster())
+        {
+            if (strlen(label) > 40)
+                TA_THROW(BadParameterException("The specified label is greater than 40 bytes"));
+            try
+            {
+                m_tableManager.getTable604().setTableDataAndWrite(messageKey, record.m_type, label);
+            }
+            catch (TA_Base_Core::PasWriteErrorException& e)
+            {
+                LOG_ERROR("setAdhocLabel(): Table 1604 write error %d", e.getErrorValue());
+                throw CORBA::TRANSIENT();
+            }
+            catch (const TA_Base_Core::PasConnectionException&)
+            {
+                LOG_ERROR("setAdhocLabel(): Table 1604 unavailable");
+                throw CORBA::TRANSIENT();
+            }
+        }
 
         try
         {

@@ -40,7 +40,7 @@ namespace TA_IRS_App
     CORBA::Octet Table202::getAnnounceId(unsigned int sourceId)
         //throw ( TA_Base_Core::PasConnectionException )
     {
-        TA_ASSERT(sourceId <= MAXSRCID, "sourceId out of bounds");
+        TA_ASSERT(sourceId > 0 && sourceId <= MAXSRCID, "sourceId out of bounds");
 
         ThreadGuard guard(m_lock);
 

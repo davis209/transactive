@@ -13,6 +13,7 @@
  */
 
 #include "pch.h"
+#include "PasProtocolLimits.h"
 #include "PASConnection.h"
 #include "PasHelpers.h"
 #include "PasTableReadCounter.h"
@@ -61,7 +62,7 @@ using std::chrono::seconds;
 
 namespace
 {
-    const size_t PAS_WRITE_REQUEST_HEADER_SIZE                       = 5;
+    const size_t PAS_WRITE_REQUEST_HEADER_SIZE                       = 7;
     const size_t PAS_WRITE_REQUEST_HEADER_TYPE_OFFSET                = 0;
     const size_t PAS_WRITE_REQUEST_HEADER_TABLE_NUMBER_OFFSET        = 1;
     const size_t PAS_WRITE_REQUEST_HEADER_TABLE_DATA_SIZE_OFFSET     = 3;
@@ -75,7 +76,7 @@ namespace
     const size_t PAS_READ_REQUEST_PACKET_TYPE_OFFSET                 = 0;
     const size_t PAS_READ_REQUEST_PACKET_TABLE_NUMBER_OFFSET         = 1;
 
-    const size_t PAS_READ_REPLY_HEADER_SIZE                          = 5;
+    const size_t PAS_READ_REPLY_HEADER_SIZE                          = 7;
     const size_t PAS_READ_REPLY_TABLE_100_DEPOT_HEADER_SIZE          = 7;
     const size_t PAS_READ_REPLY_HEADER_TYPE_OFFSET                   = 0;
     const size_t PAS_READ_REPLY_HEADER_TABLE_NUMBER_OFFSET           = 1;
@@ -174,7 +175,7 @@ namespace TA_IRS_App
         LOG_SCOPE(boost::format("PASConnection::writeTable[%d]") % tableNumber);
 
         TA_ASSERT(bufferSize, "bufferSize is 0");
-        TA_ASSERT(bufferSize <= MAX_PAS_BUFFER_SIZE, "bufferSize too big");
+        TA_ASSERT(bufferSize <= MAX_PAS_BUFFER_SIZE - PAS_WRITE_REQUEST_HEADER_SIZE, "bufferSize too big");
         TA_ASSERT(writeBuffer, "writeBuffer is NULL");
 
         if (!m_isEnabled)
@@ -188,7 +189,7 @@ namespace TA_IRS_App
 
         PasHelpers::instance().set8bit(m_internalBuffer, PAS_WRITE_REQUEST_HEADER_TYPE_OFFSET, 'W');
         PasHelpers::instance().set16bit(m_internalBuffer, PAS_WRITE_REQUEST_HEADER_TABLE_NUMBER_OFFSET, tableNumber);
-        PasHelpers::instance().set16bit(m_internalBuffer, PAS_WRITE_REQUEST_HEADER_TABLE_DATA_SIZE_OFFSET, bufferSize);
+        PasHelpers::instance().set32bit(m_internalBuffer, PAS_WRITE_REQUEST_HEADER_TABLE_DATA_SIZE_OFFSET, bufferSize);
 
         // Note that the external writeBuffer is locked by the calling class.  This used to
         // be locked here to minimise holdups, but this would randomly cause a deadlock.
@@ -216,7 +217,7 @@ namespace TA_IRS_App
         PasHelpers::instance().set16bit(replyPacket, PAS_WRITE_REPLY_PACKET_TABLE_NUMBER_OFFSET, tableNumber);
         PasHelpers::instance().set8bit(replyPacket, PAS_WRITE_REPLY_PACKET_RETURN_VALUE_OFFSET, 0);
 #else
-        read(replyPacket, &bytesRead, PAS_WRITE_REPLY_PACKET_SIZE, PAS_WRITE_REPLY_PACKET_SIZE);
+        read(replyPacket, &bytesRead, PAS_WRITE_REPLY_PACKET_SIZE, PAS_WRITE_REPLY_PACKET_SIZE, 5000);
 #endif
 
         if (bytesRead != PAS_WRITE_REPLY_PACKET_SIZE)
@@ -255,6 +256,8 @@ namespace TA_IRS_App
 
         ThreadGuard guard(m_lock);
 
+        const unsigned int responseTimeout = (tableNumber == 200 || tableNumber == 1200 || tableNumber == 302 || tableNumber == 560) ? 500 : 5000;
+
         //
         // Send the read packet
         //
@@ -280,9 +283,9 @@ namespace TA_IRS_App
         bytesRead = PAS_READ_REPLY_HEADER_SIZE;
         PasHelpers::instance().set8bit(replyPacket, PAS_READ_REPLY_HEADER_TYPE_OFFSET, 'R');
         PasHelpers::instance().set16bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_NUMBER_OFFSET, tableNumber);
-        PasHelpers::instance().set16bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_SIZE_OFFSET, bufferSize);
+        PasHelpers::instance().set32bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_SIZE_OFFSET, bufferSize);
 #else
-        read(replyPacket, &bytesRead, PAS_READ_REPLY_HEADER_SIZE, PAS_READ_REPLY_HEADER_SIZE);
+        read(replyPacket, &bytesRead, PAS_READ_REPLY_HEADER_SIZE, PAS_READ_REPLY_HEADER_SIZE, responseTimeout);
 #endif
 
         if (bytesRead != PAS_READ_REPLY_HEADER_SIZE)
@@ -295,9 +298,9 @@ namespace TA_IRS_App
 
         char replyMode = PasHelpers::instance().get8bit(replyPacket, PAS_READ_REPLY_HEADER_TYPE_OFFSET);
         int replyTableNumber = PasHelpers::instance().get16bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_NUMBER_OFFSET);
-        std::uint16_t replySize = PasHelpers::instance().get16bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_SIZE_OFFSET);
+        std::uint32_t replySize = PasHelpers::instance().get32bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_SIZE_OFFSET);
 
-        if (replySize == 0)
+        if (replyMode != 'R' || replyTableNumber != tableNumber || replySize == 0 || replySize != bufferSize || replySize > MAX_PAS_BUFFER_SIZE)
         {
             handleUnexpectedSocketErrorsAndThrow("Unexpected data received");
         }
@@ -315,7 +318,7 @@ namespace TA_IRS_App
         }
 
 #else
-        read(m_internalBuffer, &bytesRead, MAX_PAS_BUFFER_SIZE, replySize);
+        read(m_internalBuffer, &bytesRead, MAX_PAS_BUFFER_SIZE, replySize, responseTimeout);
 #endif
 
         if (replyMode != 'R' || replyTableNumber != tableNumber)
@@ -385,10 +388,10 @@ namespace TA_IRS_App
 #if defined (PAS_DEMO_CODE)
         bytesRead = PAS_READ_REPLY_HEADER_SIZE;
         PasHelpers::instance().set8bit(replyPacket, PAS_READ_REPLY_HEADER_TYPE_OFFSET, 'R');
-        PasHelpers::instance().set16bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_NUMBER_OFFSET, tableNumber);
-        PasHelpers::instance().set16bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_SIZE_OFFSET, bufferSize);
+        PasHelpers::instance().set16bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_NUMBER_OFFSET, 100);
+        PasHelpers::instance().set32bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_SIZE_OFFSET, bufferSize);
 #else
-        read(replyPacket, &bytesRead, PAS_READ_REPLY_TABLE_100_DEPOT_HEADER_SIZE, PAS_READ_REPLY_TABLE_100_DEPOT_HEADER_SIZE);
+        read(replyPacket, &bytesRead, PAS_READ_REPLY_TABLE_100_DEPOT_HEADER_SIZE, PAS_READ_REPLY_TABLE_100_DEPOT_HEADER_SIZE, 5000);
 #endif
 
         if (bytesRead != PAS_READ_REPLY_TABLE_100_DEPOT_HEADER_SIZE)
@@ -403,7 +406,7 @@ namespace TA_IRS_App
         int replyTableNumber = PasHelpers::instance().get16bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_NUMBER_OFFSET);
         auto replySize = PasHelpers::instance().get32bit(replyPacket, PAS_READ_REPLY_HEADER_TABLE_SIZE_OFFSET);
 
-        if (replySize == 0)
+        if (replyMode != 'R' || replyTableNumber != 100 || replySize == 0 || replySize != bufferSize || replySize > MAX_PAS_BUFFER_SIZE)
         {
             handleUnexpectedSocketErrorsAndThrow("Unexpected data received");
         }
@@ -429,7 +432,7 @@ namespace TA_IRS_App
         }
 
 #else
-        read(m_internalBuffer, &bytesRead, MAX_PAS_BUFFER_SIZE, replySize);
+        read(m_internalBuffer, &bytesRead, MAX_PAS_BUFFER_SIZE, replySize, 5000);
 #endif
 
         if (replyMode != 'R' || replyTableNumber != 100)
@@ -541,12 +544,15 @@ namespace TA_IRS_App
         return 0;
     }
 
-    int PASConnection::read(std::uint8_t* buffer, unsigned int* totalBytesRead, const unsigned int bufferLength, unsigned int maxBytesToRead)
+    int PASConnection::read(std::uint8_t* buffer, unsigned int* totalBytesRead, const unsigned int bufferLength, unsigned int maxBytesToRead, unsigned int timeoutInMSecs)
         //throw(TA_Base_Core::PasConnectionException)
     {
         LOG_SCOPE("PASConnection::read");
 
         *totalBytesRead = 0;
+        TA_ASSERT(maxBytesToRead <= bufferLength, "read size exceeds buffer");
+        if (timeoutInMSecs == 0)
+            timeoutInMSecs = CachedConfig::getInstance()->getSocketTimeoutInSecs() * 1000;
 
         if (!isConnected())
         {
@@ -557,7 +563,8 @@ namespace TA_IRS_App
         size_t readTries = 0;
         unsigned int bytesReadInOneIteration = 0;
 
-        while (!m_terminate && readTries < MAX_SOCKET_READ_TRIES)
+        const size_t maxReadTries = timeoutInMSecs == 500 ? 3 : (timeoutInMSecs == 5000 ? 1 : MAX_SOCKET_READ_TRIES);
+        while (!m_terminate && readTries < maxReadTries)
         {
 #if 0
             while (!m_terminate && !m_socket->isReadRequired())
@@ -565,7 +572,7 @@ namespace TA_IRS_App
                 Thread::sleep(SLEEP_TIME_IN_MSEC);
             }
 #else
-            auto res = st::wait_for(CachedConfig::getInstance()->getSocketTimeoutInSecs() * 1000, 10, [=]
+            auto res = st::wait_for(timeoutInMSecs, 10, [=]
             {
                 return m_socket->isReadRequired() ||
                     !m_socket->stillConnected() ||
@@ -634,7 +641,7 @@ namespace TA_IRS_App
             PasHelpers::instance().hexDumpDebug("Read: ", buffer, *totalBytesRead);
         }
 
-        if (readTries >= MAX_SOCKET_READ_TRIES)
+        if (readTries >= maxReadTries)
         {
             //Bohong++, move following code into a try block, due to the exception thown out in m_socket->getClientName().
             //However if any socket expections, we should get an exception thrown out when call m_socket->read() but not here.
@@ -742,18 +749,8 @@ namespace TA_IRS_App
                     //Maochun Sun++
                     //TD13454
                     //Thread::sleep(NON_BLOCKING_CONNECTION_PAUSE_IN_MSEC);
-                    std::uint8_t replyBuffer[17];
-                    std::uint8_t requestBuffer[3];
-
-                    PasHelpers::instance().set8bit(requestBuffer, PAS_READ_REQUEST_PACKET_TYPE_OFFSET, 'R');
-                    PasHelpers::instance().set16bit(requestBuffer, PAS_READ_REQUEST_PACKET_TABLE_NUMBER_OFFSET, 302);
-
-                    PasHelpers::instance().hexDumpDebug("Writing: ", requestBuffer, 3);
-                    m_socket->write(reinterpret_cast<const char*>(requestBuffer), 3);
-
-                    unsigned int actualSize = 17;
-                    m_socket->read(reinterpret_cast<char*>(replyBuffer), &actualSize, 17);
-                    PasHelpers::instance().hexDumpDebug("Read: ", replyBuffer, actualSize);
+                    std::vector<std::uint8_t> replyBuffer(TA_IRS_App::PasProtocolLimits::MAX_MESSAGE_SEQUENCES * 3);
+                    readTable(302, replyBuffer.data(), static_cast<unsigned long>(replyBuffer.size()));
 
                     //++Maochun Sun
                     //TD13454

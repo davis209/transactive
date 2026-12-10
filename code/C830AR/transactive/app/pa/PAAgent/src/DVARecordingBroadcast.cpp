@@ -13,6 +13,7 @@
  */
 
 #include "pch.h"
+#include "PasProtocolLimits.h"
 #include "DVARecordingBroadcast.h"
 #include "Table630.h"
 #include "Table590.h"
@@ -78,7 +79,7 @@ namespace TA_IRS_App
         // Message can only be in the range of adhoc messages
         int adhocOffset = PasHelpers::instance().getAdhocOffset(m_theSpecifics.messageKey);
 
-        if (adhocOffset < 0 || adhocOffset >= TA_Base_Bus::IPAAgentCorbaDef::PA_NBADHOC)
+        if (adhocOffset < 0 || adhocOffset >= TA_IRS_App::PasProtocolLimits::ADHOC_MESSAGES)
         {
             // out of range
             TA_THROW(BadParameterException("The specified message is not an ad-hoc message"));

@@ -55,12 +55,14 @@ namespace TA_IRS_App
     const size_t Table560::TABLE_560_TABLE_550_FLAG_B_BIT_OFFSET    = 13;
     const size_t Table560::TABLE_560_TABLE_570_FLAG_A_BIT_OFFSET    = 14;
     const size_t Table560::TABLE_560_TABLE_570_FLAG_B_BIT_OFFSET    = 15;
-    const size_t Table560::TABLE_560_TABLE_590_FLAG_A_BIT_OFFSET    = 16;
-    const size_t Table560::TABLE_560_TABLE_590_FLAG_B_BIT_OFFSET    = 17;
-    const size_t Table560::TABLE_560_TABLE_603_FLAG_A_BIT_OFFSET    = 18;
-    const size_t Table560::TABLE_560_TABLE_603_FLAG_B_BIT_OFFSET    = 19;
-    const size_t Table560::TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET    = 20;
-    const size_t Table560::TABLE_560_TABLE_604_FLAG_B_BIT_OFFSET    = 21;
+    const size_t Table560::TABLE_560_TABLE_590_FLAG_A_BIT_OFFSET    = 14;
+    const size_t Table560::TABLE_560_TABLE_590_FLAG_B_BIT_OFFSET    = 15;
+    const size_t Table560::TABLE_560_TABLE_603_FLAG_A_BIT_OFFSET    = 16;
+    const size_t Table560::TABLE_560_TABLE_603_FLAG_B_BIT_OFFSET    = 17;
+    const size_t Table560::TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET    = 18;
+    const size_t Table560::TABLE_560_TABLE_604_FLAG_B_BIT_OFFSET    = 19;
+    const size_t Table560::TABLE_560_TABLE_1604_FLAG_A_BIT_OFFSET   = 20;
+    const size_t Table560::TABLE_560_TABLE_1604_FLAG_B_BIT_OFFSET   = 21;
     const size_t Table560::TABLE_560_TABLE_610_FLAG_A_BIT_OFFSET    = 22;
     const size_t Table560::TABLE_560_TABLE_610_FLAG_B_BIT_OFFSET    = 23;
     const size_t Table560::TABLE_560_TABLE_1610_FLAG_A_BIT_OFFSET   = 24;
@@ -135,13 +137,13 @@ namespace TA_IRS_App
 
         if (m_table550) ret |= PasHelpers::instance().getBit(m_buffer, TABLE_560_TABLE_550_FLAG_A_BIT_OFFSET);
 
-        if (m_table570) ret |= PasHelpers::instance().getBit(m_buffer, TABLE_560_TABLE_570_FLAG_A_BIT_OFFSET);
 
         if (m_table590) ret |= PasHelpers::instance().getBit(m_buffer, TABLE_560_TABLE_590_FLAG_A_BIT_OFFSET);
 
         if (m_table603) ret |= PasHelpers::instance().getBit(m_buffer, TABLE_560_TABLE_603_FLAG_A_BIT_OFFSET);
 
-        if (m_table604) ret |= PasHelpers::instance().getBit(m_buffer, TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET);
+        if (m_table604) ret |= PasHelpers::instance().getBit(m_buffer, CachedConfig::getInstance()->getIsMaster()
+            ? TABLE_560_TABLE_1604_FLAG_A_BIT_OFFSET : TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET);
 
         if (m_table610) ret |= PasHelpers::instance().getBit(m_buffer, TABLE_560_TABLE_610_FLAG_A_BIT_OFFSET);
 
@@ -174,10 +176,12 @@ namespace TA_IRS_App
         processTableFlag(TABLE_560_TABLE_303_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_303_FLAG_B_BIT_OFFSET);
         processTableFlag(TABLE_560_TABLE_1303_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_1303_FLAG_B_BIT_OFFSET);
         processTableFlag(TABLE_560_TABLE_550_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_550_FLAG_B_BIT_OFFSET);
-        processTableFlag(TABLE_560_TABLE_570_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_570_FLAG_B_BIT_OFFSET);
         processTableFlag(TABLE_560_TABLE_590_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_590_FLAG_B_BIT_OFFSET);
         processTableFlag(TABLE_560_TABLE_603_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_603_FLAG_B_BIT_OFFSET);
-        processTableFlag(TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_604_FLAG_B_BIT_OFFSET);
+        if (CachedConfig::getInstance()->getIsMaster())
+            processTableFlag(TABLE_560_TABLE_1604_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_1604_FLAG_B_BIT_OFFSET);
+        else
+            processTableFlag(TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_604_FLAG_B_BIT_OFFSET);
         processTableFlag(TABLE_560_TABLE_610_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_610_FLAG_B_BIT_OFFSET);
         processTableFlag(TABLE_560_TABLE_1610_FLAG_A_BIT_OFFSET, TABLE_560_TABLE_1610_FLAG_B_BIT_OFFSET);
     }
@@ -315,20 +319,6 @@ namespace TA_IRS_App
                                          m_pasEventSource);
                 break;
 
-            case TABLE_560_TABLE_570_FLAG_A_BIT_OFFSET:
-                if (NULL == m_table570)
-                {
-                    break;
-                }
-
-                LOG_DEBUG("processTableFlag(): ReadTable570");
-                event = new ReadTable570(dynamic_cast<Table570&>(*(m_table570)),
-                                         *this,
-                                         m_socketScheduler,
-                                         m_processScheduler,
-                                         m_pasEventSource);
-                break;
-
             case TABLE_560_TABLE_590_FLAG_A_BIT_OFFSET:
                 if (NULL == m_table590)
                 {
@@ -358,6 +348,7 @@ namespace TA_IRS_App
                 break;
 
             case TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET:
+            case TABLE_560_TABLE_1604_FLAG_A_BIT_OFFSET:
                 if (NULL == m_table604)
                 {
                     break;
@@ -564,9 +555,11 @@ namespace TA_IRS_App
         // ReEntrant as this will also be guarded in the write() call.
         ThreadGuard guard(m_table.m_lock);
 
-        PASConnection::getInstance()->writeTable(m_table.TABLE_NUMBER,
-                                                 m_table.m_buffer,
-                                                 m_table.BUFFER_SIZE);
+        const int result = PASConnection::getInstance()->writeTable(m_table.TABLE_NUMBER,
+                                                                    m_table.m_buffer,
+                                                                    m_table.BUFFER_SIZE);
+        if (result != AbstractPASTable::PAS_ERR_OK)
+            LOG_ERROR("Table 560 flag acknowledgement returned PAS error %d", result);
 
         // m_table.m_writeTable560 = false;  // mission complete
 

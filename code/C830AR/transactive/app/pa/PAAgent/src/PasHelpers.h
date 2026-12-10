@@ -91,7 +91,7 @@ public:
     static void keysToLocalCoverageBitmap(const Keys& keys, std::uint32_t& localCoverageBitmap);
     static void keysToLocalCoverageBitmap(const Keys& keys, std::uint64_t& localCoverageBitmap);
 
-    void keysToGlobalCoverageBitmaps(const Keys& keys, std::uint32_t* globalCoverageBitmaps);
+    void keysToGlobalCoverageBitmaps(const Keys& keys, std::uint64_t* globalCoverageBitmaps);
 
     template <class T>
     Keys localCoverageBitmapToKeys(T localCoverageBitmap, unsigned long locationKey)
@@ -104,7 +104,7 @@ public:
     void localCoverageBitmapToKeys(std::uint32_t localCoverageBitmap, Keys& keys, unsigned long locationKey);
     void localCoverageBitmapToKeys(std::uint64_t localCoverageBitmap, Keys& keys, unsigned long locationKey);
 
-    void globalCoverageBitmapsToKeys(const std::uint32_t* globalCoverageBitmaps, Keys& keys);
+    void globalCoverageBitmapsToKeys(const std::uint64_t* globalCoverageBitmaps, Keys& keys);
 
     template <class T>
     static T coverageToLocalCoverageBitmap(const TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage)
@@ -128,9 +128,9 @@ public:
     void localCoverageBitmapToCoverage(std::uint32_t localCoverageBitmap, TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage, unsigned long locationKey);
     void localCoverageBitmapToCoverage(std::uint64_t localCoverageBitmap, TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage, unsigned long locationKey);
 
-    void coverageToGlobalCoverageBitmaps(const TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage, std::uint32_t* globalCoverageBitmaps);
+    void coverageToGlobalCoverageBitmaps(const TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage, std::uint64_t* globalCoverageBitmaps);
 
-    void globalCoverageBitmapsToCoverage(const std::uint32_t* globalCoverageBitmaps, TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage);
+    void globalCoverageBitmapsToCoverage(const std::uint64_t* globalCoverageBitmaps, TA_Base_Bus::IPAAgentCorbaDef::ZoneCoverage& coverage);
 
     static std::vector<int> local_coverage_bitmap_to_zone_id(std::uint32_t localCoverageBitmap);
     static std::vector<int> local_coverage_bitmap_to_zone_id(std::uint64_t localCoverageBitmap);

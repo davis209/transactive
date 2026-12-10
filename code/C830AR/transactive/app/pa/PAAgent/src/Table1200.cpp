@@ -57,7 +57,7 @@ namespace TA_IRS_App
 
         for (int stationId = 0; stationId < MAXSTNID; ++stationId)
         {
-            m_stationStatuses[stationId].resize(MAXZONEID);
+            m_stationStatuses[stationId].resize(64);
         }
 
         m_table202 = table202;
@@ -82,13 +82,11 @@ namespace TA_IRS_App
 
         ThreadGuard guard(m_lock);
 
-        unsigned long absoluteZoneId = 1;
-
         for (int stationId = 0; stationId < MAXSTNID; ++stationId)
         {
             LOG_SCOPE(boost::format("STATION[%d]") % (stationId + 1));
 
-            for (int zoneId = 0; zoneId < MAXZONEID; ++zoneId, ++absoluteZoneId)
+            for (int zoneId = 0; zoneId < 64; ++zoneId)
             {
                 LOG_SCOPE(boost::format("ZONE[%d]") % (zoneId + 1));
 
@@ -99,7 +97,7 @@ namespace TA_IRS_App
                 //                |              |            |
                 //           Source Id        Status       Priority
                 //
-                std::uint16_t zoneData = PasHelpers::instance().get16bit(m_buffer, (absoluteZoneId - 1) * 2);
+                std::uint16_t zoneData = PasHelpers::instance().get16bit(m_buffer, (stationId * 64 + zoneId) * 2);
 
                 bool isNeedUpdateSourceId = false;
                 bool isNeedUpdateStatus   = false;
@@ -132,6 +130,12 @@ namespace TA_IRS_App
                 }
 
                 LOG_DEBUG_IF(zoneStatus != oldZoneStatus, "%s", nvps(isNeedUpdateSourceId, isNeedUpdateStatus, isNeedUpdatePriority));
+
+                // The legacy cached-map uses 32 absolute zone IDs per station.
+                // Keep high zones in the status table without aliasing another station.
+                if (zoneId >= 32)
+                    continue;
+                const unsigned long absoluteZoneId = stationId * 32 + zoneId + 1;
 
                 // The datapoints will only update if the DataPointState has changed
                 // (with the exception of just a timestamp change).  Therefore to
@@ -272,7 +276,7 @@ namespace TA_IRS_App
     ZoneStatus Table1200::getZoneStatus(unsigned int zoneId, unsigned int stationId)
         //throw ( TA_Base_Core::PasConnectionException )
     {
-        TA_ASSERT(zoneId > 0 && zoneId <= MAXZONEID, "zoneId is out of range");
+        TA_ASSERT(zoneId > 0 && zoneId <= 64, "zoneId is out of range");
         TA_ASSERT(stationId > 0 && stationId <= MAXSTNID, "stationId is out of range");
 
         // ++ Bug456
@@ -294,7 +298,7 @@ namespace TA_IRS_App
 
         for (int stationId = 0; stationId < MAXSTNID; ++stationId)
         {
-            for (int zoneId = 0; zoneId < MAXZONEID; ++zoneId, ++absoluteZoneId)
+            for (int zoneId = 0; zoneId < 32; ++zoneId, ++absoluteZoneId)
             {
                 try
                 {

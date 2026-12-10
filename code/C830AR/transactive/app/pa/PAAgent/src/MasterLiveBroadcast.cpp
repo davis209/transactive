@@ -181,7 +181,7 @@ namespace TA_IRS_App
         }
         catch (TA_Base_Core::PasWriteErrorException& e)
         {
-            LOG_ERROR("executePhaseOneAndReturnIsCompleted(): PasWriteErrorException: %s", st::enum_to_string_value(static_cast<AbstractPASTable::EPasWriteErrors>(e.getErrorValue())));
+            LOG_ERROR("executePhaseOneAndReturnIsCompleted(): PAS write error code %d", e.getErrorValue());
 
             if (e.getErrorValue() == AbstractPASTable::PAS_ERR_INVALID_ANNOUNCE)
             {

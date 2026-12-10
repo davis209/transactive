@@ -27,7 +27,7 @@ using namespace TA_Base_Core;
 
 namespace TA_IRS_App
 {
-    const unsigned char AbstractBroadcastCircularList::MIN_STATION_ANNOUNCE_ID = TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSRCID + 1;
+    const unsigned char AbstractBroadcastCircularList::MIN_STATION_ANNOUNCE_ID = 65;
     const unsigned char AbstractBroadcastCircularList::MAX_STATION_ANNOUNCE_ID = 255;
     const unsigned char AbstractBroadcastCircularList::MAX_TRAIN_ANNOUNCEMENT_ID = 255;
     const unsigned char AbstractBroadcastCircularList::MIN_TRAIN_ANNOUNCEMENT_ID = 1;

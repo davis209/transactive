@@ -56,6 +56,8 @@ namespace TA_IRS_App
         static const unsigned int TABLE_560_TABLE_603_FLAG_B_BIT_OFFSET;
         static const unsigned int TABLE_560_TABLE_604_FLAG_A_BIT_OFFSET;
         static const unsigned int TABLE_560_TABLE_604_FLAG_B_BIT_OFFSET;
+        static const unsigned int TABLE_560_TABLE_1604_FLAG_A_BIT_OFFSET;
+        static const unsigned int TABLE_560_TABLE_1604_FLAG_B_BIT_OFFSET;
         static const unsigned int TABLE_560_TABLE_610_FLAG_A_BIT_OFFSET;
         static const unsigned int TABLE_560_TABLE_610_FLAG_B_BIT_OFFSET;
         static const unsigned int TABLE_560_TABLE_1610_FLAG_A_BIT_OFFSET;

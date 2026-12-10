@@ -13,6 +13,7 @@
  */
 
 #include "pch.h"
+#include "PasProtocolLimits.h"
 #include "Table630.h"
 #include "PasHelpers.h"
 #include "PasTableManager.h"
@@ -108,14 +109,9 @@ namespace TA_IRS_App
 
         int adhocOffset = PasHelpers::instance().getAdhocOffset(m_messageKey);
 
-        TA_ASSERT(adhocOffset < TA_Base_Bus::IPAAgentCorbaDef::PA_NBADHOC, "adhocOffset out of bounds");
+        TA_ASSERT(adhocOffset >= 0 && adhocOffset < TA_IRS_App::PasProtocolLimits::ADHOC_MESSAGES, "adhocOffset out of bounds");
 
         ThreadGuard guard(m_table.m_lock);
-
-        for (auto i = 0; i < TA_Base_Bus::IPAAgentCorbaDef::PA_NBADHOC; ++i)
-        {
-            PasHelpers::instance().set8bit(m_table.m_buffer, i, 0);
-        }
 
         PasHelpers::instance().set8bit(m_table.m_buffer, adhocOffset, m_sourceId);
 

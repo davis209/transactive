@@ -41,6 +41,7 @@ namespace TA_IRS_App
                  IPasEventSource& eventSource);
 
         void setTableDataAndWrite(unsigned int messageKey, char messageType);
+        void setTableDataAndWrite(unsigned int messageKey, char messageType, const std::string& messageLabel);
         //throw ( TA_Base_Core::PasWriteErrorException, TA_Base_Core::PasConnectionException, TA_Base_Core::DatabaseException );
 
     protected:
@@ -65,6 +66,7 @@ namespace TA_IRS_App
         unsigned long                   m_maxMessageId = 0;
         unsigned long                   m_locationKey = 0;
         bool                            m_isSynchronised = false;
+        bool                            m_hasTableData = false;
         TA_IRS_Bus::Scheduler& m_socketScheduler;
         TA_IRS_Bus::Scheduler& m_processScheduler;
         IPasEventSource& m_pasEventSource;
@@ -145,6 +147,7 @@ namespace TA_IRS_App
          * @param table The reference to Table 604 instance.
          */
         WriteTable604(Table604& table,
+                      ACE_Future<int>& future,
                       TA_IRS_Bus::Scheduler& socketScheduler,
                       TA_IRS_Bus::Scheduler& processScheduler,
                       IPasEventSource& eventSource);
@@ -156,6 +159,7 @@ namespace TA_IRS_App
          */
         WriteTable604(ACE_Time_Value timeToExpire,
                       Table604& table,
+                      ACE_Future<int>& future,
                       TA_IRS_Bus::Scheduler& socketScheduler,
                       TA_IRS_Bus::Scheduler& processScheduler,
                       IPasEventSource& eventSource);

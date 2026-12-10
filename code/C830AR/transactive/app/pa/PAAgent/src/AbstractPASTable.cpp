@@ -27,7 +27,9 @@
  ///////////////////////////////////////////////////////////
 
 #include "pch.h"
+#include "PasProtocolLimits.h"
 #include "AbstractPASTable.h"
+#include "CachedConfig.h"
 #include "core/data_access_interface/src/LocationAccessFactoryEx.h"
 #include "core/message/src/MessagePublicationManager.h"
 #include "core/message/types/PAAgentComms_MessageTypes.h"
@@ -46,10 +48,10 @@ using namespace TA_Base_Core;
 size_t AbstractPASTable::MAXZONEID      = 0;
 size_t AbstractPASTable::MAXSTNID       = TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSTNID;
 size_t AbstractPASTable::MAXMODEID      = TA_Base_Bus::IPAAgentCorbaDef::PA_MAXMODEID;
-size_t AbstractPASTable::MAXSRCID       = TA_Base_Bus::IPAAgentCorbaDef::PA_MAXSRCID;
-size_t AbstractPASTable::MAXMSGSEQ      = TA_Base_Bus::IPAAgentCorbaDef::PA_MAXMSGSEQ;
-size_t AbstractPASTable::NBPREREC       = TA_Base_Bus::IPAAgentCorbaDef::PA_NBPREREC;
-size_t AbstractPASTable::NBADHOC        = TA_Base_Bus::IPAAgentCorbaDef::PA_NBADHOC;
+size_t AbstractPASTable::MAXSRCID       = 64;
+size_t AbstractPASTable::MAXMSGSEQ      = TA_IRS_App::PasProtocolLimits::MAX_MESSAGE_SEQUENCES;
+size_t AbstractPASTable::NBPREREC       = TA_IRS_App::PasProtocolLimits::PRERECORDED_MESSAGES;
+size_t AbstractPASTable::NBADHOC        = TA_IRS_App::PasProtocolLimits::ADHOC_MESSAGES;
 
 AbstractPASTable::AbstractPASTable(unsigned long tableNumber)
     : TABLE_NUMBER(tableNumber)
@@ -84,6 +86,8 @@ void AbstractPASTable::init()
 size_t AbstractPASTable::get_buffer_size(int tableNumber)
 {
     static int t590 = RunParamsEx::get<int>(RPARAM_TABLE_590_SIZE);
+    static int t1610 = RunParamsEx::get<int>("Table1610Size");
+    TA_ASSERT(t1610 == 0 || t1610 == 150 || t1610 == 15000, "Table1610Size must be 150 or 15000");
 
     static std::map<int, size_t> s_map  =
     {
@@ -94,22 +98,23 @@ size_t AbstractPASTable::get_buffer_size(int tableNumber)
         {204,  MAXSRCID * MAXZONEID / 8},               // is_depot() ? 256 : 128
         {301,  is_depot() ? 21 : 17},                   // is_depot() ? 21 : 17
         {302,  MAXMSGSEQ * 3},                          // 12
-        {303,  is_depot() ? 120 : 104},                 // is_depot() ? 120 : 104
+        {303,  MAXMSGSEQ * (is_depot() ? 30 : 26)},                 // is_depot() ? 120 : 104
         {350,  12},                                     // 12
         {550,  18},                                     // 18
         {560,  8},                                      // 8
         {570,  1},                                      // 1
-        {590,  t590 ? t590 : (is_depot() ? 4 : 2)},     // is_depot() ? 4 : 2
+        {590,  t590 ? t590 : 3},                      // 21 PTT bits
         {603,  NBPREREC * (40 + 1)},                    // 20254
         {604,  NBADHOC * 1},                            // 6
+        {1604, NBADHOC * 41},
         {610,  84},                                     // 84
         {630,  NBADHOC * 1},                            // 6
-        {1200, MAXSTNID * MAXZONEID * 2},               // 3200
-        {1201, MAXSTNID * 4 + 2},                       // 202
-        {1204, MAXSTNID * MAXSRCID * 4},                // 6400
-        {1301, 213},                                    // 213
-        {1303, MAXMSGSEQ * 222},                        // 888
-        {1610, MAXSTNID * 84},                          // 4200
+        {1200, MAXSTNID * 64 * 2},
+        {1201, MAXSTNID * 8 + 2},
+        {1204, MAXSTNID * MAXSRCID * 8},
+        {1301, 13 + MAXSTNID * 8 + 2},
+        {1303, MAXMSGSEQ * (22 + MAXSTNID * 8)},
+        {1610, t1610 ? static_cast<size_t>(t1610) : MAXSTNID * 300},
     };
 
     TA_ASSERT(s_map.count(tableNumber), "wront table number");
@@ -133,6 +138,8 @@ bool AbstractPASTable::is_station_or_depot()
 
 bool AbstractPASTable::is_live(TA_Base_Bus::IPAAgentCorbaDef::ESource source)
 {
+    if (CachedConfig::getInstance()->getIsMaster())
+        return source == static_cast<TA_Base_Bus::IPAAgentCorbaDef::ESource>(1) || source == static_cast<TA_Base_Bus::IPAAgentCorbaDef::ESource>(2);
     static std::vector<TA_Base_Bus::IPAAgentCorbaDef::ESource> s_live_sources =
     {
         TA_Base_Bus::IPAAgentCorbaDef::PA_SRC_1_PAGING_CONSOLE_MFT_STATION_SO,
@@ -184,6 +191,8 @@ bool AbstractPASTable::is_bgm(CORBA::Octet source)
 
 bool AbstractPASTable::is_dva(TA_Base_Bus::IPAAgentCorbaDef::ESource source)
 {
+    if (CachedConfig::getInstance()->getIsMaster())
+        return source == static_cast<TA_Base_Bus::IPAAgentCorbaDef::ESource>(3) || source == static_cast<TA_Base_Bus::IPAAgentCorbaDef::ESource>(4);
     static std::vector<TA_Base_Bus::IPAAgentCorbaDef::ESource> s_dva_sources =
     {
         TA_Base_Bus::IPAAgentCorbaDef::PA_SRC_21_DVA1_SET_A,

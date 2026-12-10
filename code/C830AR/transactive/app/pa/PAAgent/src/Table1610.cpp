@@ -38,15 +38,15 @@ const size_t TABLE_1610_PRIVATE_ADHOC_5_SUB_OFFSET = 24;
 const size_t TABLE_1610_PRIVATE_ADHOC_6_SUB_OFFSET = 30;
 const size_t TABLE_1610_PRIVATE_PRERECORDED_SUB_OFFSET = 36;
 
-const size_t TABLE_1610_PUBLIC_ADHOC_1_SUB_OFFSET = 42;
-const size_t TABLE_1610_PUBLIC_ADHOC_2_SUB_OFFSET = 48;
-const size_t TABLE_1610_PUBLIC_ADHOC_3_SUB_OFFSET = 54;
-const size_t TABLE_1610_PUBLIC_ADHOC_4_SUB_OFFSET = 60;
-const size_t TABLE_1610_PUBLIC_ADHOC_5_SUB_OFFSET = 66;
-const size_t TABLE_1610_PUBLIC_ADHOC_6_SUB_OFFSET = 72;
-const size_t TABLE_1610_PUBLIC_PRERECORDED_SUB_OFFSET = 78;
+const size_t TABLE_1610_PUBLIC_ADHOC_1_SUB_OFFSET = 0;
+const size_t TABLE_1610_PUBLIC_ADHOC_2_SUB_OFFSET = 6;
+const size_t TABLE_1610_PUBLIC_ADHOC_3_SUB_OFFSET = 12;
+const size_t TABLE_1610_PUBLIC_ADHOC_4_SUB_OFFSET = 18;
+const size_t TABLE_1610_PUBLIC_ADHOC_5_SUB_OFFSET = 24;
+const size_t TABLE_1610_PUBLIC_ADHOC_6_SUB_OFFSET = 30;
+const size_t TABLE_1610_PUBLIC_PRERECORDED_SUB_OFFSET = 144;
 
-const size_t TABLE_1610_RECORD_SIZE = 84;
+const size_t TABLE_1610_RECORD_SIZE = 300;
 
 namespace TA_IRS_App
 {
@@ -144,13 +144,20 @@ namespace TA_IRS_App
                 locationKey = CachedMaps::getInstance()->getLocationKeyFromPasStationId(stationId);
                 LOG_SCOPE(LocationX{locationKey}.name());
 
+                // A 150-byte OCC response contains only the local OCC record.
+                if (BUFFER_SIZE == 150 && locationKey != CachedConfig::getInstance()->getAgentLocationKey())
+                {
+                    stationOffset += TABLE_1610_RECORD_SIZE;
+                    continue;
+                }
+
                 // Important that processLocalDvaVersionRecord is before dataChanged due to
                 // short-circuit evaluation of the OR operator
                 LocationKeyToDvaVersionRecordMapIt findIter = m_dvaVersionRecordMap.find(locationKey);
 
                 if (findIter != m_dvaVersionRecordMap.end())
                 {
-                    dataChanged |= processLocalDvaVersionRecord(m_dvaVersionRecordMap[locationKey], stationOffset);
+                    dataChanged |= processLocalDvaVersionRecord(m_dvaVersionRecordMap[locationKey], BUFFER_SIZE == 150 ? 0 : stationOffset);
                 }
                 else
                 {

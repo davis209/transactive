@@ -121,6 +121,11 @@ namespace TA_IRS_App
     {
         LOG_SCOPE(boost::format("MasterDVABroadcast::writeToMessagesSequenceBroadcastRequestTable[%d]") % announceId);
 
+        // The protocol requires a CCF/SCF playback bit; its mapping is not configured here.
+        // Do not send a normal zone broadcast for a local playback request.
+        if (m_theSpecifics.isLocalPlayback && announceId != 0)
+            TA_THROW(TA_Base_Core::PasWriteErrorException(-1, "OCC playback target mapping is not configured"));
+
         m_table1301.setTableDataAndWrite(getMessageSeqId(),
                                          announceId,
                                          m_theSpecifics.periodInSecs,
