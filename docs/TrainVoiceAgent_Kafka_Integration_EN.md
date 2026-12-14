@@ -24,6 +24,8 @@ The value is UTF-8 JSON with eventType and payload. Every payload contains train
 }
 ```
 
+The event source IP must match an enabled, configured TCCU; the source train ID is not checked against that TCCU, and the destination train ID is not checked.
+
 ## 2 Event types
 
 | eventType | Train message | Meaning |
@@ -102,8 +104,10 @@ detected is true when detected and false when cleared or not detected.
 
 Driver requests and PI activations are also saved as pending requests when possible; Kafka publication is still attempted on database failure. Events are deduplicated by train, type and source device while a pending record exists; retransmission after deletion can create another record.
 
+Both Control and Monitor publish Kafka events; consumers may receive duplicates when both instances receive the same event.
+
 ## 3 Consumption and reliability
 
 Dispatch by eventType and identify the train using trainId. Events may be duplicated or lost. sequenceNumber wraps at 255 and is not a globally unique event ID. Kafka order is per partition; every key is empty and the partition distribution depends on the partitioner. Consumers should handle duplicates and rebuild state on reconnection.
 
-The producer is asynchronous; successful publish means local enqueue, not broker delivery. There is no durable outbox, application-level retry or delivery confirmation handler. Kafka failures are logged and may prevent event delivery. Complete real-environment integration before production deployment.
+The producer is asynchronous; successful publish means local enqueue, not broker delivery. Delivery callbacks log the topic, event type and confirmed success or failure; enqueue success and failure are also logged. Shutdown waits up to five seconds, and in-flight messages can have an unknown outcome. There is no durable outbox or application-level retry; abnormal termination can lose unconfirmed events. Complete real-environment integration before production deployment.

@@ -102,10 +102,16 @@ int main()
     TA_IRS_App::failQuery = false;
     FakeTransport transport;
     TA_IRS_App::TrainVoiceReadService control(&transport);
+    control.handle("POST", "/api/train-voice/trains/0/md-commands", "{\"carId\":2,\"do0\":0,\"do1\":0}", status); assert(status == 202 && transport.sent.destinationTrainId == 1);
+    control.handle("POST", "/api/train-voice/trains/255/md-commands", "{\"carId\":2,\"do0\":0,\"do1\":0}", status); assert(status == 202 && transport.sent.destinationTrainId == 1);
+    control.handle("POST", "/api/train-voice/trains/256/md-commands", "{\"carId\":2,\"do0\":0,\"do1\":0}", status); assert(status == 400);
     result = nlohmann::json::parse(control.handle("POST", "/api/train-voice/trains/1/audio-requests",
         "{\"carId\":2,\"function\":10,\"start\":true,\"additional\":1}", status));
     assert(status == 200 && result["result"] == "PROCEED" && transport.sent.data[0] == 10);
     assert(result["calleeInfo"] == "123456");
+    result = nlohmann::json::parse(control.handle("POST", "/api/train-voice/trains/99/audio-requests",
+        "{\"carId\":2,\"function\":10,\"start\":true,\"additional\":1}", status));
+    assert(status == 200 && result["trainId"] == 1 && transport.sent.destinationTrainId == 1);
     result = nlohmann::json::parse(control.handle("POST", "/api/train-voice/trains/1/live-text",
         "{\"carId\":2,\"text\":\"Hello\"}", status));
     assert(status == 200 && transport.sent.destinationDevice[0] == 0xff && transport.sent.destinationDevice[1] == 0xff && transport.sent.type == 0x25 && transport.sent.data[0] == 5);

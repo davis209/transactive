@@ -103,7 +103,7 @@ namespace TA_IRS_App
     }
     void TrainVoiceAccessFactory::addPendingRequest(unsigned long trainId, const std::string& type, unsigned long sourceDeviceId)
     {
-        if (trainId == 0 || trainId > 254 || (type != "DRIVER" && type != "PASSENGER") || sourceDeviceId > 65535)
+        if ((type != "DRIVER" && type != "PASSENGER") || sourceDeviceId > 65535)
             throw std::invalid_argument("Invalid call request");
         TA_Base_Core::IDatabase* db = TA_Base_Core::DatabaseFactory::getInstance().getDatabase(TA_Base_Core::Radio_Cd, TA_Base_Core::Write);
         TA_Base_Core::SQLStatement sql;

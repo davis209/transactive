@@ -12,6 +12,7 @@ namespace TA_IRS_App
     static std::vector<TrainVoiceCallRequest> savedRequests;
     TrainEventPublisher::TrainEventPublisher(const std::string&, const std::string&) : m_producer(0) {}
     TrainEventPublisher::~TrainEventPublisher() {}
+    void TrainEventPublisher::poll() {}
     bool TrainEventPublisher::publish(const std::string& name, const std::string&)
     { std::lock_guard<std::mutex> guard(publishedLock); published = name; return true; }
     TrainVoiceAccessFactory& TrainVoiceAccessFactory::getInstance() { static TrainVoiceAccessFactory factory; return factory; }
@@ -110,10 +111,10 @@ int main()
     event.type = 6; event.data = {1, 0}; assert(TrainProtocol::encode(event, bytes, error));
     assert(train.send("127.0.0.1", 46480, bytes, error));
     for (int i = 0; i < 100; ++i) {
-        { std::lock_guard<std::mutex> guard(publishedLock); if (savedRequests.size() == 1) break; }
+        { std::lock_guard<std::mutex> guard(publishedLock); if (savedRequests.size() == 1 && published == "DriverCallRequested") break; }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    { std::lock_guard<std::mutex> guard(publishedLock); assert(savedRequests.size() == 1 && published.empty()); }
+    { std::lock_guard<std::mutex> guard(publishedLock); assert(savedRequests.size() == 1 && published == "DriverCallRequested"); }
     bridge.setKafkaPublishingEnabled(true);
     assert(train.send("127.0.0.1", 46480, bytes, error));
     for (int i = 0; i < 100; ++i) {
@@ -130,6 +131,8 @@ int main()
     }
     { std::lock_guard<std::mutex> guard(publishedLock); assert(savedRequests.size() == 2 && savedRequests[1].sourceDeviceId == 0x0302); }
     assert(train.send("127.0.0.1", 46480, bytes, error));
+    // A configured TCCU IP is accepted regardless of its associated train ID.
+    event.sourceTrainId = 255; event.destinationTrainId = 2;
     event.type = 0x0c; event.data = {2, 1, 0};
     assert(TrainProtocol::encode(event, bytes, error) && train.send("127.0.0.1", 46480, bytes, error));
     for (int i = 0; i < 100; ++i) {
@@ -137,6 +140,7 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     { std::lock_guard<std::mutex> guard(publishedLock); assert(published == "BaggageDetectionChanged" && savedRequests.size() == 2); }
+    event.sourceTrainId = 1; event.destinationTrainId = 0;
     event.type = 0x02; event.data = {10, 2, 49, 50, 51, 52, 53, 54, 0};
     assert(TrainProtocol::encode(event, bytes, error) && train.send("127.0.0.1", 46480, bytes, error));
     for (int i = 0; i < 100; ++i) {
@@ -144,15 +148,16 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     { std::lock_guard<std::mutex> guard(publishedLock); assert(published == "AudioFunctionReset"); }
-    bridge.setKafkaPublishingEnabled(false);
+    // Monitor-mode configuration keeps publication enabled.
+    bridge.setKafkaPublishingEnabled(true);
     assert(bridge.ready());
     event.type = 6; event.sourceDevice[0] = 3; event.sourceDevice[1] = 1; event.data = {1, 0};
     assert(TrainProtocol::encode(event, bytes, error) && train.send("127.0.0.1", 46480, bytes, error));
     for (int i = 0; i < 100; ++i) {
-        { std::lock_guard<std::mutex> guard(publishedLock); if (savedRequests.size() == 3) break; }
+        { std::lock_guard<std::mutex> guard(publishedLock); if (savedRequests.size() == 3 && published == "DriverCallRequested") break; }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
-    { std::lock_guard<std::mutex> guard(publishedLock); assert(savedRequests.size() == 3 && published == "AudioFunctionReset"); }
+    { std::lock_guard<std::mutex> guard(publishedLock); assert(savedRequests.size() == 3 && published == "DriverCallRequested"); }
     TrainProtocol::setMdCommand(command, 1, 2);
     assert(bridge.send(command, "127.0.0.1", 46481, error));
     assert(train.receive(commandBytes, commandAddress, commandPort, 2000, error));

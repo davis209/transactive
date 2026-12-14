@@ -18,6 +18,13 @@ internal static class SmokeTest
                 Field<ComboBox>(form, "templates").SelectedIndex = 7;
                 typeof(MainForm).GetMethod("ApplyTemplate", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(form, null);
                 if (Field<TextBox>(form, "path").Text != "/api/train-voice/trains/1/audio-requests" || !Field<TextBox>(form, "body").Text.Contains("\"function\": 2")) throw new Exception("Template mismatch");
+                foreach (var pair in new[] { Tuple.Create(10, "/api/train-voice/heartbeat"), Tuple.Create(12, "/api/train-voice/md-di"), Tuple.Create(13, "/api/train-voice/md-rs422") }) {
+                    Field<ComboBox>(form, "templates").SelectedIndex = pair.Item1;
+                    typeof(MainForm).GetMethod("ApplyTemplate", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(form, null);
+                    if (Field<TextBox>(form, "path").Text != pair.Item2 || Field<ComboBox>(form, "method").Text != "GET" || Field<TextBox>(form, "body").Text != "") throw new Exception("Raw-message template mismatch");
+                }
+                Field<ComboBox>(form, "templates").SelectedIndex = 7;
+                typeof(MainForm).GetMethod("ApplyTemplate", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(form, null);
                 await (Task)typeof(MainForm).GetMethod("SendRequest", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(form, null);
                 string output = Field<TextBox>(form, "output").Text;
                 if (!output.Contains("HTTP 200") || !output.Contains("mock-ok")) throw new Exception(output);

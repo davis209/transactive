@@ -28,14 +28,13 @@ an empty record key. Successful publication means queued locally, not delivered.
 Train transport uses UDP unicast; both Monitor and Control instances bind port 61002, with
 --train-bind-address (default 0.0.0.0). Set each TCCU's IP, port and 16-bit
 protocol device ID in the database; for example 0x0201 denotes TCCU index 1.
-Only replies from a configured TCCU IP for the given train are accepted.
+For events and audio replies, the source IP must match a configured TCCU; the source train ID is not checked against that TCCU.
 Both operation modes provide the same REST and UDP functionality. Mode changes
 do not close the UDP socket or cancel outstanding train requests. If two
 instances run on the same host, configure different local bind addresses (and
-REST endpoints); the same UDP address and port cannot be shared. Only Control
-publishes Kafka events; Monitor still processes UDP and writes pending call
-requests to the database. Events received while Monitor is active are not
-buffered for later publication. Overlapping Control instances, retries and
+REST endpoints); the same UDP address and port cannot be shared. Both Control and Monitor publish Kafka events and process UDP and pending call
+requests. When both instances receive the same event, duplicate Kafka messages
+may be produced. Overlapping instances, retries and
 failover can still result in duplicate or missed Kafka notifications.
 
 GET /api/train-voice/trains and GET /api/train-voice/active-calls read the

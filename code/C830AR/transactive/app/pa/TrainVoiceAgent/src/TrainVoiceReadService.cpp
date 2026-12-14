@@ -102,7 +102,7 @@ namespace TA_IRS_App
                 const uint64_t carId = input["carId"].get<uint64_t>();
                 const uint64_t deviceKey = input["deviceKey"].get<uint64_t>();
                 const uint64_t function = input["audioFunction"].get<uint64_t>();
-                if (!validCallId(call.callId) || trainId == 0 || trainId > 254 || carId == 0 || carId > 0xffffffffULL ||
+                if (!validCallId(call.callId) || trainId > 255 || carId == 0 || carId > 0xffffffffULL ||
                     deviceKey == 0 || deviceKey > 0xffffffffULL ||
                     (function != 2 && function != 4 && function != 6 && function != 10 && function != 11) ||
                     !safeText(call.sipExtension, 64) || !safeText(call.sipCallId, 255) || !safeText(call.clientId, 128))
@@ -130,7 +130,7 @@ namespace TA_IRS_App
                 const std::string id = path.substr(prefix.size(), slash == std::string::npos ? std::string::npos : slash - prefix.size());
                 char* end = 0;
                 const unsigned long trainId = std::strtoul(id.c_str(), &end, 10);
-                if (id.empty() || id.find_first_not_of("0123456789") != std::string::npos || end == id.c_str() || *end || trainId == 0 || trainId > 254 || slash == std::string::npos)
+                if (id.empty() || id.find_first_not_of("0123456789") != std::string::npos || end == id.c_str() || *end || trainId > 255 || slash == std::string::npos)
                 { status = 400; return "{\"error\":\"invalid train ID\"}"; }
                 const std::string action = path.substr(slash);
                 if (action != "/audio-requests" && action != "/live-text" && action != "/md-commands" && action != "/pi-commands")
@@ -146,16 +146,16 @@ namespace TA_IRS_App
                 const TrainVoiceDevice* target = 0;
                 for (std::vector<TrainVoiceDevice>::const_iterator it = devices.begin(); it != devices.end(); ++it)
                 {
-                    if (it->trainId != trainId || it->carId != carId || it->deviceType != "TCCU") continue;
+                    if (it->carId != carId || it->deviceType != "TCCU") continue;
                     if (target) { status = 409; return "{\"error\":\"multiple TCCU devices\"}"; }
                     target = &*it;
                 }
                 if (!target || target->ipAddress.empty() || target->controlPort == 0 || target->controlPort > 65535 ||
-                    target->protocolDeviceId > 65535)
+                    target->protocolDeviceId > 65535 || target->trainId > 255)
                 { status = 404; return "{\"error\":\"TCCU configuration unavailable\"}"; }
                 if (!m_transport || !m_transport->ready()) { status = 503; return "{\"error\":\"train transport unavailable\"}"; }
                 TrainFrame frame = {};
-                frame.sourceTrainId = 0; frame.destinationTrainId = static_cast<uint8_t>(trainId);
+                frame.sourceTrainId = 0; frame.destinationTrainId = static_cast<uint8_t>(target->trainId);
                 frame.sourceDevice[0] = 1; frame.sourceDevice[1] = 0x80;
                 frame.destinationDevice[0] = static_cast<uint8_t>(target->protocolDeviceId & 0xff);
                 frame.destinationDevice[1] = static_cast<uint8_t>(target->protocolDeviceId >> 8);
@@ -218,7 +218,7 @@ namespace TA_IRS_App
                 if (!TrainProtocol::parseAudioReply(reply, replyFunction, replyResult, calleeInfo, error) || replyResult > 1)
                 { status = 502; return "{\"error\":\"invalid train response\"}"; }
                 status = 200;
-                nlohmann::json response = {{"trainId", trainId}, {"carId", carId}, {"function", replyFunction},
+                nlohmann::json response = {{"trainId", target->trainId}, {"carId", carId}, {"function", replyFunction},
                     {"result", replyResult == 1 ? "PROCEED" : "REJECTED"}, {"calleeInfo", calleeInfo}};
                 return response.dump();
             }

@@ -9,11 +9,6 @@ namespace TA_IRS_App
         eventType.clear();
         payloadJson.clear();
         error.clear();
-        if (frame.sourceTrainId == 0 || frame.sourceTrainId == 255 || frame.destinationTrainId != 0)
-        {
-            error = "Invalid train message addressing";
-            return false;
-        }
         nlohmann::json payload = {
             {"trainId", frame.sourceTrainId},
             {"sequenceNumber", frame.sequence},

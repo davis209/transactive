@@ -6,6 +6,8 @@ int main()
     using namespace TA_IRS_App;
     TrainRequestManager manager(std::chrono::minutes(1));
     const uint8_t device[] = {1, 2};
+    assert(manager.reserve(0, 2, device));
+    assert(manager.reserve(255, 2, device));
     TrainRequestManager::TicketPtr first = manager.reserve(1, 2, device);
     TrainRequestManager::TicketPtr other = manager.reserve(2, 2, device);
     assert(first && other && first->sequence == other->sequence);

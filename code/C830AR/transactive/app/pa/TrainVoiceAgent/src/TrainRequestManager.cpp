@@ -7,7 +7,7 @@ namespace TA_IRS_App
 
     TrainRequestManager::TicketPtr TrainRequestManager::reserve(uint8_t trainId, uint8_t function, const uint8_t sourceDevice[2])
     {
-        if (trainId == 0 || trainId == 255 || sourceDevice == 0) return TicketPtr();
+        if (sourceDevice == 0) return TicketPtr();
         std::lock_guard<std::mutex> guard(m_lock);
         const Clock::time_point now = Clock::now();
         for (unsigned int i = 0; i < 256; ++i)
@@ -44,7 +44,7 @@ namespace TA_IRS_App
         std::map<Key, TicketPtr>::iterator it = m_pending.find(Key(frame.sourceTrainId, frame.sequence));
         if (it == m_pending.end()) return Unmatched;
         TicketPtr ticket = it->second;
-        if (ticket->done || ticket->cancelled || frame.destinationTrainId != 0 || function != ticket->function ||
+        if (ticket->done || ticket->cancelled || function != ticket->function ||
             frame.sourceDevice[0] != ticket->expectedSource[0] || frame.sourceDevice[1] != ticket->expectedSource[1]) return Unmatched;
         ticket->reply = frame;
         ticket->done = true;

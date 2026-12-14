@@ -43,6 +43,17 @@ namespace TA_IRS_App
             const std::string origin = request.get_header_value("Origin");
             return !origin.empty() && (m_corsAllowAll || m_corsOrigins.find(origin) != m_corsOrigins.end());
         };
+        m_server->set_pre_routing_handler([](const httplib::Request& request, httplib::Response&) {
+            LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugInfo,
+                "TrainVoiceAgent REST request received: client=%s method=%s path=%s",
+                request.remote_addr.c_str(), request.method.c_str(), request.path.c_str());
+            return httplib::Server::HandlerResponse::Unhandled;
+        });
+        m_server->set_logger([](const httplib::Request& request, const httplib::Response& response) {
+            LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugInfo,
+                "TrainVoiceAgent REST response: client=%s method=%s path=%s status=%d",
+                request.remote_addr.c_str(), request.method.c_str(), request.path.c_str(), response.status);
+        });
         m_server->set_post_routing_handler([this, isCorsAllowed](const httplib::Request& request, httplib::Response& response) {
             response.set_header("Vary", "Origin");
             if (!isCorsAllowed(request)) return;

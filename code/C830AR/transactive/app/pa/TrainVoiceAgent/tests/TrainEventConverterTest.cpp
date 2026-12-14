@@ -44,6 +44,10 @@ int main()
     checkDeviceIds();
     assert(nlohmann::json::parse(payload)["detected"] == true);
     frame.destinationTrainId = 2;
-    assert(!TrainEventConverter::convert(frame, event, payload, error));
+    assert(TrainEventConverter::convert(frame, event, payload, error));
+    frame.sourceTrainId = 0;
+    assert(TrainEventConverter::convert(frame, event, payload, error));
+    frame.sourceTrainId = 255;
+    assert(TrainEventConverter::convert(frame, event, payload, error));
     return 0;
 }

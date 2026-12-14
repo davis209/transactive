@@ -3,12 +3,16 @@
 #include "TrainEventPublisher.h"
 #include "TrainVoiceAccessFactory.h"
 #include "core/utilities/src/DebugUtil.h"
+#include <algorithm>
+#include <exception>
+#include <iomanip>
+#include <sstream>
 
 namespace TA_IRS_App
 {
     TrainVoiceTransport::TrainVoiceTransport(TrainEventPublisher& publisher, const std::string& bindAddress, unsigned short port)
         : TA_Base_Core::Thread("TrainVoiceUdp"), m_publisher(publisher), m_bindAddress(bindAddress), m_port(port),
-          m_running(true), m_ready(false), m_sendWaiters(0), m_kafkaPublishingEnabled(false), m_requests(std::chrono::seconds(60)) {}
+          m_running(true), m_ready(false), m_sendWaiters(0), m_kafkaPublishingEnabled(true), m_requests(std::chrono::seconds(60)) {}
     TrainVoiceTransport::~TrainVoiceTransport() { terminateAndWait(); }
     void TrainVoiceTransport::setKafkaPublishingEnabled(bool enabled)
     {
@@ -21,6 +25,7 @@ namespace TA_IRS_App
     {
         while (m_running)
         {
+            { std::lock_guard<std::mutex> guard(m_publisherLock); m_publisher.poll(); }
             if (!m_ready)
             {
                 std::string error;
@@ -37,7 +42,23 @@ namespace TA_IRS_App
             uint16_t sourcePort = 0;
             bool received = false;
             { std::lock_guard<std::mutex> guard(m_socketLock); received = m_socket.receive(bytes, source, sourcePort, 50, error); }
-            if (received && m_running) handleFrame(bytes, source);
+            if (received && m_running)
+            {
+                std::ostringstream hex;
+                const size_t loggedBytes = (std::min)(bytes.size(), static_cast<size_t>(256));
+                for (size_t i = 0; i < loggedBytes; ++i)
+                    hex << (i == 0 ? "" : " ") << std::uppercase << std::hex << std::setw(2)
+                        << std::setfill('0') << static_cast<unsigned int>(bytes[i]);
+                LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugDebug,
+                    "Train UDP received: source=%s:%u length=%u bytes=%s%s", source.c_str(),
+                    static_cast<unsigned int>(sourcePort), static_cast<unsigned int>(bytes.size()),
+                    hex.str().c_str(), bytes.size() > loggedBytes ? " ... (truncated)" : "");
+                try { handleFrame(bytes, source); }
+                catch (const std::exception& ex)
+                { LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Train UDP processing failed: source=%s error=%s", source.c_str(), ex.what()); }
+                catch (...)
+                { LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Train UDP processing failed: source=%s unknown exception", source.c_str()); }
+            }
             else if (!error.empty())
             {
                 LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Train UDP receive failed: %s", error.c_str());
@@ -118,7 +139,12 @@ namespace TA_IRS_App
         const std::chrono::steady_clock::time_point receivedAt = std::chrono::steady_clock::now();
         TrainFrame frame;
         std::string error;
-        if (!TrainProtocol::decode(bytes, frame, error)) return;
+        if (!TrainProtocol::decode(bytes, frame, error))
+        {
+            LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError,
+                "Train UDP frame decode failed: source=%s error=%s", sourceIp.c_str(), error.c_str());
+            return;
+        }
         if (frame.type == 0x26)
         {
             std::lock_guard<std::mutex> guard(m_liveTextLock);
@@ -135,18 +161,57 @@ namespace TA_IRS_App
             const std::string key = std::to_string(item.trainId) + ":" + sourceIp + ":" + std::to_string(item.sourceIndex) + ":" + std::to_string(item.sourceType) + ":" + std::to_string(item.type);
             std::lock_guard<std::mutex> guard(m_rawLock); m_rawMessages[key] = item; return;
         }
-        if (frame.destinationTrainId != 0 ||
-            frame.destinationDevice[0] != 1 || frame.destinationDevice[1] != 0x80) return;
+        if (frame.destinationDevice[0] != 1 || frame.destinationDevice[1] != 0x80)
+        {
+            LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError,
+                "Train UDP destination device mismatch: source=%s type=0x%02X sequence=%u destination=0x%02X%02X",
+                sourceIp.c_str(), static_cast<unsigned int>(frame.type), static_cast<unsigned int>(frame.sequence),
+                static_cast<unsigned int>(frame.destinationDevice[1]), static_cast<unsigned int>(frame.destinationDevice[0]));
+            return;
+        }
         try
         {
             const std::vector<TrainVoiceDevice> devices = TrainVoiceAccessFactory::getInstance().getDevices();
             bool known = false;
             for (std::vector<TrainVoiceDevice>::const_iterator it = devices.begin(); it != devices.end(); ++it)
-                if (it->trainId == frame.sourceTrainId && it->deviceType == "TCCU" && it->ipAddress == sourceIp) { known = true; break; }
-            if (!known) return;
-            if (frame.type == 0x02 && m_requests.receive(frame) != TrainRequestManager::ResetEvent) return;
+                if (it->deviceType == "TCCU" && it->ipAddress == sourceIp) { known = true; break; }
+            if (!known)
+            {
+                LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError,
+                    "Train UDP source is not a configured TCCU: source=%s type=0x%02X sequence=%u",
+                    sourceIp.c_str(), static_cast<unsigned int>(frame.type), static_cast<unsigned int>(frame.sequence));
+                return;
+            }
+            if (frame.type == 0x02)
+            {
+                const TrainRequestManager::ReplyResult result = m_requests.receive(frame);
+                if (result == TrainRequestManager::Invalid)
+                {
+                    uint8_t function, replyResult;
+                    std::string calleeInfo;
+                    TrainProtocol::parseAudioReply(frame, function, replyResult, calleeInfo, error);
+                    LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError,
+                        "Train UDP audio reply invalid: source=%s sequence=%u error=%s",
+                        sourceIp.c_str(), static_cast<unsigned int>(frame.sequence), error.c_str());
+                    return;
+                }
+                if (result == TrainRequestManager::Unmatched)
+                {
+                    LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError,
+                        "Train UDP audio reply unmatched: source=%s train=%u sequence=%u",
+                        sourceIp.c_str(), static_cast<unsigned int>(frame.sourceTrainId), static_cast<unsigned int>(frame.sequence));
+                    return;
+                }
+                if (result != TrainRequestManager::ResetEvent) return;
+            }
             std::string eventType, payload;
-            if (!TrainEventConverter::convert(frame, eventType, payload, error)) return;
+            if (!TrainEventConverter::convert(frame, eventType, payload, error))
+            {
+                LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError,
+                    "Train UDP event conversion failed: source=%s type=0x%02X sequence=%u error=%s",
+                    sourceIp.c_str(), static_cast<unsigned int>(frame.type), static_cast<unsigned int>(frame.sequence), error.c_str());
+                return;
+            }
             if (eventType == "DriverCallRequested" || (eventType == "PassengerIntercomStateChanged" && frame.data[0] == 1))
             {
                 const uint8_t expectedType = eventType == "DriverCallRequested" ? 0x01 : 0x03;
@@ -162,10 +227,11 @@ namespace TA_IRS_App
             }
             {
                 std::lock_guard<std::mutex> guard(m_publisherLock);
-                if (m_kafkaPublishingEnabled && !m_publisher.publish(eventType, payload))
-                    LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Unable to queue train event %s", eventType.c_str());
+                if (m_kafkaPublishingEnabled) m_publisher.publish(eventType, payload);
             }
         }
-        catch (...) { LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Train event lookup failed"); }
+        catch (const std::exception& ex)
+        { LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Train UDP event processing failed: source=%s type=0x%02X sequence=%u error=%s", sourceIp.c_str(), static_cast<unsigned int>(frame.type), static_cast<unsigned int>(frame.sequence), ex.what()); }
+        catch (...) { LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Train UDP event processing failed: source=%s type=0x%02X sequence=%u unknown exception", sourceIp.c_str(), static_cast<unsigned int>(frame.type), static_cast<unsigned int>(frame.sequence)); }
     }
 }

@@ -6,7 +6,7 @@
 
 默认监听 0.0.0.0:8094，即所有本机网卡；本机可通过 http://127.0.0.1:8094 访问；可使用 --rest-bind-address 和 --rest-port 修改。请求和响应使用 JSON；POST 请求头使用 Content-Type: application/json。请求体上限为 1 MiB。服务没有内置调用者认证或 TLS，必须由部署环境提供合适的网络访问控制和身份认证。默认允许任意浏览器来源跨域访问；也可以在 Agent 中配置 CORS 白名单。当前使用精确路径匹配，勿附加查询字符串。
 
-Control 和 Monitor 模式均可发送列车命令，前提是 UDP 已绑定；仅 Control 模式发布 Kafka 事件。列车 ID 范围为 1 至 254。每个 POST 必须提供正整数 carId；数据库中该列车车辆必须恰有一个启用的 TCCU，且配置有效 IP、端口和协议设备 ID（例如 0x0201 表示 TCCU 编号 1）。
+Control 和 Monitor 模式均可发送列车命令，前提是 UDP 已绑定；Control 和 Monitor 模式均发布 Kafka 事件。路径中的 trainId 仍为必填且范围为 0 至 255，但目标 TCCU 按 carId 查找；UDP 报文和响应使用数据库中该车辆所属的 trainId。每个 POST 必须提供正整数 carId；数据库中该车辆必须恰有一个启用的 TCCU，且配置有效 IP、端口和协议设备 ID（例如 0x0201 表示 TCCU 编号 1）。
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ SIP 客户端确认通话建立后调用 POST /api/train-voice/active-calls。�
 }
 ```
 
-全部字段必填。trainId 为 1–254；carId 和 deviceKey 为 1–4294967295；audioFunction 为 2、4、6、10 或 11。字符串不得为空或包含反斜杠、控制字符；sipExtension、sipCallId、clientId 的 UTF-8 字节长度分别不超过 64、255、128。数据库外键要求列车、车辆和设备的关联有效。callId 和 sipCallId 分别是业务记录 ID 与 SIP Call-ID。
+全部字段必填。trainId 为 0–255；carId 和 deviceKey 为 1–4294967295；audioFunction 为 2、4、6、10 或 11。字符串不得为空或包含反斜杠、控制字符；sipExtension、sipCallId、clientId 的 UTF-8 字节长度分别不超过 64、255、128。数据库外键要求列车、车辆和设备的关联有效。callId 和 sipCallId 分别是业务记录 ID 与 SIP Call-ID。
 
 HTTP 200 返回 {"callId":"550e8400-e29b-41d4-a716-446655440000","status":"active"}。同一 callId 的相同内容重试返回成功，不同内容返回 409。数据库错误返回 503。
 

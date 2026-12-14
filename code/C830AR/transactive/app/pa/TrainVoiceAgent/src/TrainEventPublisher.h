@@ -10,6 +10,8 @@ namespace TA_IRS_App
         ~TrainEventPublisher();
         // Returns false when the event cannot be queued locally.
         bool publish(const std::string& eventType, const std::string& payloadJson);
+        // Serve Kafka delivery reports, including when no new events arrive.
+        void poll();
     private:
         TrainEventPublisher(const TrainEventPublisher&);
         TrainEventPublisher& operator=(const TrainEventPublisher&);
