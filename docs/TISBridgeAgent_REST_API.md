@@ -1,6 +1,8 @@
 # TISBridgeAgent REST API 对接说明
 
-本文档供 Web 版 STIS Manager、TTIS Manager 及第三方后端对接使用。`TISBridgeAgent` 将 JSON REST 请求转换为现有 TISAgent CORBA 调用。异步结果由 Kafka 接口提供。
+> J155 适配进行中：STIS 请求直接调用新版 ISTISManagerCorbaDef，需要目标 TISAgent 实现对应方法。Bridge 不提供 ITTISManagerCorbaDef 的 REST 接口。
+
+本文档供 Web 版 STIS Manager 及第三方后端对接使用。`TISBridgeAgent` 将 JSON REST 请求转换为现有 TISAgent CORBA 调用。异步结果由 Kafka 接口提供。
 
 ## 1. 基本约定
 
@@ -9,7 +11,7 @@
 - 客户端通过独立认证流程获取 AuthenticationAgent 签发的有效 TransActive Session ID。除 `GET /health` 外，每个 GET 和 POST 请求都必须在 HTTP Header 中提供 `X-Transactive-Session-Id: <session-id>`；不要放入请求体或 URL。
 - 缺少 Header 时业务接口返回 HTTP `401`。Bridge 将 Session 传给需要它的 TISAgent CORBA 方法，但不创建、注销或主动验证客户端 Session；没有 Session 参数的查询接口也只检查 Header 是否存在。TISAgent CORBA 异常目前返回 `502`，不能据此区分无效 Session 与权限不足。
 - `GET /health` 不要求 Session，其结果只表示 REST 服务正在响应，不验证 Session 或下游服务。应通过可信 TLS 反向代理使用 HTTPS，并避免记录 Session ID。
-- TTIS 显示命令为异步命令。REST 成功只表示 TISAgent 已接受请求，最终结果通过 Kafka `TrainDisplayResult` 返回。
+- STIS 控制请求成功返回 HTTP 200 和 `{"accepted":true}`，表示 CORBA 调用正常返回；具体操作结果以目标 TISAgent 和下游设备为准。
 
 通用错误：
 
@@ -20,6 +22,7 @@
 | HTTP 状态 | 含义 |
 |---|---|
 | 200 | 调用成功或已接受 |
+| 400 | 参数检查失败，如 `fontType` 或 `rowPosition` 超出范围 |
 | 401 | 缺少 Session Header |
 | 404 | 接口不存在 |
 | 500 | JSON、参数转换或 Bridge 内部错误 |
@@ -100,7 +103,9 @@
 }
 ```
 
-自由文本请求除公共字段外支持：`messageContent`、`displayMode`、`scrollSpeed`、`repeatInterval`、`displayTime`、`justification`、`plasmaFontType`、`plasmaFontSize`、`plasmaFontColour`、`plasmaBackgroundColour`、`ledFontSize`、`ledIntensity`、`ledFontColour`、`ledBackgroundColour`。
+自由文本请求除公共字段外支持：`messageContent`、`fontType`、`rowPosition`、`displayMode`、`scrollSpeed`、`repeatInterval`、`displayTime`、`justification`、`plasmaFontType`、`plasmaFontSize`、`plasmaFontColour`、`plasmaBackgroundColour`、`ledFontSize`、`ledIntensity`、`ledFontColour`、`ledBackgroundColour`。
+
+`fontType` 为 0（normal）或 1（bold），`rowPosition` 当前为 0（centre）；省略时默认 0。`displayMode` 可使用 `SCROLL_LEFT`、`SCROLL_RIGHT`、`SCROLL_CENTER`、`ROLL_UP`、`ROLL_DOWN`、`ROLL_CENTER`、`BLINKING` 或枚举数值，默认为 `SCROLL_LEFT`。
 
 清除请求：
 
@@ -155,64 +160,3 @@ PID 控制与锁定：
 ```
 
 审批模式：`{"enabled":true}`。
-
-## 6. TTIS 查询接口
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/api/tis/ttis/downloads` | 当前列车下载状态快照 |
-| GET | `/api/tis/ttis/versions` | 各列车消息库和时刻表版本 |
-| GET | `/api/tis/ttis/version-alarms` | 各列车版本不一致告警状态 |
-
-## 7. TTIS 控制接口
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| POST | `/api/tis/ttis/display/predefined` | 发送预定义列车显示消息 |
-| POST | `/api/tis/ttis/display/free-text` | 发送自由文本列车显示消息 |
-| POST | `/api/tis/ttis/display/clear` | 清除列车 PID 消息 |
-| POST | `/api/tis/ttis/message-library/download` | 下载下一版本消息库 |
-| POST | `/api/tis/ttis/message-library/upgrade` | 切换到已下载消息库 |
-| POST | `/api/tis/ttis/time-schedule/download` | 下载当前时刻表 |
-| POST | `/api/tis/ttis/time-schedule/upgrade` | 切换到已下载时刻表 |
-| POST | `/api/tis/ttis/time-schedule/change` | 通知其他客户端时刻表已变化 |
-
-TTIS 预定义消息：
-
-```json
-{
-  "trains": [1,2],
-  "pids": [0],
-  "libraryVersion": 12,
-  "librarySection": "NORMAL_SECTION",
-  "messageId": 5,
-  "priority": 2,
-  "startTime": "10:00",
-  "endTime": "10:30",
-  "timestamp": 1790820001
-}
-```
-
-`pids` 使用 `EPIDSelection` 数值：`0` 表示整列车，`1..3` 表示各车厢全部 PID，`4..15` 表示具体车厢 PID。
-
-自由文本请求使用：`trains`、`pids`、`message`、`fontSize`、`justification`、`intensity`、`displayMode`、`priority`、`startTime`、`endTime`、`repeatInterval`、`timestamp`。
-
-清除请求：
-
-```json
-{"trains":[1,2],"pids":[0],"clearType":0,"timestamp":1790820002}
-```
-
-下载和升级请求统一使用：
-
-```json
-{"trains":[1,2]}
-```
-
-时刻表变化通知：
-
-```json
-{"timeSchedulePkey":12345,"changeType":"Modified"}
-```
-
-显示类接口返回 `accepted` 和实际使用的 `timestamp`。Web 后端应使用该时间戳、命令类型和列车号匹配 Kafka `TrainDisplayResult`。

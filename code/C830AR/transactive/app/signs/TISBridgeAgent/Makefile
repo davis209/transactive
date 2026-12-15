@@ -42,8 +42,8 @@ PROJ_LIBS       = \
                 TA_Message \
                 TA_MessageCorbaDef \
                 TA_CorbaUtil \
-		TA_TISManagerCorbaDef_4669 \
-		TA_TISAgentCorbaDef_4669 \
+                TA_TISManagerCorbaDef_4669 \
+                TA_TISAgentCorbaDef_4669 \
                 TA_TISAgentAccess_4669 \
                 TA_Utilities \
                 TA_Version \

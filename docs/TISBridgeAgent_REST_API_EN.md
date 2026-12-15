@@ -1,6 +1,8 @@
 # TISBridgeAgent REST API Integration Guide
 
-This API is intended for Web STIS Manager, Web TTIS Manager, and third-party backend integration. `TISBridgeAgent` converts JSON REST calls to the existing TISAgent CORBA interfaces. Asynchronous results are delivered through Kafka.
+> J155 migration is in progress: STIS routes call the J155 ISTISManagerCorbaDef directly and require a target TISAgent implementing those operations. The bridge does not expose ITTISManagerCorbaDef as REST endpoints.
+
+This API is intended for Web STIS Manager and third-party backend integration. `TISBridgeAgent` converts JSON REST calls to the existing TISAgent CORBA interfaces. Asynchronous results are delivered through Kafka.
 
 ## 1. Conventions
 
@@ -9,7 +11,7 @@ This API is intended for Web STIS Manager, Web TTIS Manager, and third-party bac
 - Clients obtain a valid TransActive session from AuthenticationAgent through a separate login flow. Every GET and POST request except `GET /health` must include `X-Transactive-Session-Id: <session-id>` in the HTTP header, not in the body or URL.
 - Business requests with a missing header return HTTP `401`. The bridge forwards the session to TISAgent CORBA methods that require it, but does not create, end, or independently validate client sessions. Query methods without a session parameter only check that the header is present. TISAgent CORBA exceptions currently return `502` and do not distinguish invalid sessions from denied permissions.
 - `GET /health` does not require a session and only indicates that the REST service is responding; it does not validate sessions or check downstream services. Use HTTPS through a trusted TLS reverse proxy and avoid logging session IDs.
-- TTIS display calls are asynchronous. A successful REST response means the request was accepted. Final per-train results arrive on `TrainDisplayResult`.
+- A successful STIS command returns HTTP 200 and `{"accepted":true}` when the CORBA call returns normally. The actual operation outcome depends on the target TISAgent and downstream equipment.
 
 Common error:
 
@@ -20,6 +22,7 @@ Common error:
 | HTTP status | Meaning |
 |---|---|
 | 200 | Successful or accepted |
+| 400 | Parameter validation failed, such as an out-of-range `fontType` or `rowPosition` |
 | 401 | Session header is missing |
 | 404 | Unknown endpoint |
 | 500 | JSON, conversion, or internal bridge error |
@@ -89,7 +92,15 @@ Predefined request:
 }
 ```
 
-A free-text request supports `messageContent`, `displayMode`, `scrollSpeed`, `repeatInterval`, `displayTime`, `justification`, `plasmaFontType`, `plasmaFontSize`, `plasmaFontColour`, `plasmaBackgroundColour`, `ledFontSize`, `ledIntensity`, `ledFontColour`, and `ledBackgroundColour`, in addition to the common destination and time fields.
+A free-text request supports `messageContent`, `fontType`, `rowPosition`, `displayMode`, `scrollSpeed`, `repeatInterval`, `displayTime`, `justification`, `plasmaFontType`, `plasmaFontSize`, `plasmaFontColour`, `plasmaBackgroundColour`, `ledFontSize`, `ledIntensity`, `ledFontColour`, and `ledBackgroundColour`, in addition to the common destination and time fields.
+
+`fontType` is 0 (normal) or 1 (bold), and `rowPosition` is currently 0 (centre); both default to 0. `displayMode` accepts `SCROLL_LEFT`, `SCROLL_RIGHT`, `SCROLL_CENTER`, `ROLL_UP`, `ROLL_DOWN`, `ROLL_CENTER`, `BLINKING`, or an enum number; its default is `SCROLL_LEFT`.
+
+Clear request:
+
+```json
+{"destinations":[{"station":"DBG","levels":["Platform"],"pids":["PDP01"]}],"upperPriority":8,"lowerPriority":1}
+```
 
 PID control and locking:
 
@@ -130,60 +141,3 @@ Submit RATIS:
 Vetting response: `{"approved":true,"priority":3,"content":"Approved message text"}`.
 
 Vetting mode: `{"enabled":true}`.
-
-## 6. TTIS Queries
-
-| Method | Path | Description |
-|---|---|---|
-| GET | `/api/tis/ttis/downloads` | Current train-download snapshot |
-| GET | `/api/tis/ttis/versions` | Message-library and schedule versions by train |
-| GET | `/api/tis/ttis/version-alarms` | Version-mismatch alarm state by train |
-
-## 7. TTIS Commands
-
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/tis/ttis/display/predefined` | Submit a predefined train message |
-| POST | `/api/tis/ttis/display/free-text` | Submit a free-text train message |
-| POST | `/api/tis/ttis/display/clear` | Clear train PID messages |
-| POST | `/api/tis/ttis/message-library/download` | Download the next message library |
-| POST | `/api/tis/ttis/message-library/upgrade` | Upgrade to the downloaded library |
-| POST | `/api/tis/ttis/time-schedule/download` | Download the current schedule |
-| POST | `/api/tis/ttis/time-schedule/upgrade` | Upgrade to the downloaded schedule |
-| POST | `/api/tis/ttis/time-schedule/change` | Notify other clients of a schedule change |
-
-Predefined request:
-
-```json
-{
-  "trains": [1,2],
-  "pids": [0],
-  "libraryVersion": 12,
-  "librarySection": "NORMAL_SECTION",
-  "messageId": 5,
-  "priority": 2,
-  "startTime": "10:00",
-  "endTime": "10:30",
-  "timestamp": 1790820001
-}
-```
-
-`pids` contains numeric `EPIDSelection` values: `0` is the entire train, `1..3` select all PIDs in one car, and `4..15` select an individual car PID.
-
-A free-text request uses `trains`, `pids`, `message`, `fontSize`, `justification`, `intensity`, `displayMode`, `priority`, `startTime`, `endTime`, `repeatInterval`, and `timestamp`.
-
-Clear request:
-
-```json
-{"trains":[1,2],"pids":[0],"clearType":0,"timestamp":1790820002}
-```
-
-Download and upgrade requests use `{"trains":[1,2]}`.
-
-Schedule-change notification:
-
-```json
-{"timeSchedulePkey":12345,"changeType":"Modified"}
-```
-
-Display endpoints return `accepted` and the effective `timestamp`. Match this timestamp, command type, and train number against the Kafka `TrainDisplayResult` event.

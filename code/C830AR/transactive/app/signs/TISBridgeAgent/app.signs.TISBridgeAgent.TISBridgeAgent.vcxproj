@@ -57,7 +57,7 @@
       <HeaderFileName />
     </Midl>
     <ClCompile>
-      <AdditionalOptions>/Zm300 /I /Z".\src"  %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zm300 %(AdditionalOptions)</AdditionalOptions>
       <Optimization>Disabled</Optimization>
       <AdditionalIncludeDirectories>..\..\..\;..\..\..\..\..\build\win32_n\transactive;..\..\..\..\..\sdk\include\transactive\core\data_access_interface\tis_agent_4669\IDL\src;..\..\..\..\..\sdk\include\transactive;..\..\..\..\..\sdk\include\transactive\core\process_management\IDL\src;..\..\..\..\..\sdk\include\transactive\core\message\IDL\src;..\..\..\..\..\sdk\include\transactive\core\exceptions\IDL\src;..\..\..\..\..\sdk\include\transactive\bus\scada\common_library/IDL/src;..\..\..\..\..\sdk\omniORB\omniORB_4.0.5\include;..\..\..\..\..\sdk\include\cots\ACE\6_0_4\ACE_wrappers;../../../../../sdk/include/transactive/bus/trains/TrainAgentCorbaDef/IDL/src;../../../../../sdk/include/transactive/core/alarm/IDL/src;../../../../../sdk/include/cots/boost/boost_1_39_0;../../..;../../../../../sdk/include/transactive;../../../../../build/win32_n/transactive;../../../../../sdk/include/transactive/core/exceptions/IDL/src;../../../../../sdk/include/transactive/core/message/IDL/src;../../../../../sdk/include/transactive/core/process_management/IDL/src;../../../../../sdk/include/transactive/core/data_access_interface/tis_agent_4669/IDL/src;../../../../../sdk/include/transactive/bus/security/duty_agent/IDL/src;../../../../../sdk/include/transactive/bus/security/authentication_agent/IDL/src;../../../../../sdk/include/transactive/bus/scada/common_library/IDL/src;../../../../../sdk/include/transactive/bus/trains/TrainAgentCorba/idl/src;../../../../../sdk/include/transactive/bus/radio/radioagentcorbadef_4669/IDL/src;../../../../../sdk/omniORB/omniORB_4.0.5/include;../../../../../sdk/include/cots/ACE/6_0_4/ACE_wrappers;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_DEBUG;__WIN32__;__x86__;_NT_;__OSVERSION__=4;WIN32;_CONSOLE;_USE_32BIT_TIME_T;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -104,7 +104,7 @@
       <HeaderFileName />
     </Midl>
     <ClCompile>
-      <AdditionalOptions>/Zm300 /I /Z".\src"  %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Zm300 %(AdditionalOptions)</AdditionalOptions>
       <PreprocessorDefinitions>NOMINMAX;_CONSOLE;WIN32_LEAN_AND_MEAN;TA_PP_USE_PCH;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>

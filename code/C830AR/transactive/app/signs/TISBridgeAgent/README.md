@@ -1,9 +1,18 @@
 # TISBridgeAgent
 
-TISBridgeAgent exposes the existing STIS and TTIS CORBA services to Web clients.
+TISBridgeAgent exposes STIS CORBA services to Web clients.
 It follows the PABridgeAgent design: commands and snapshots use JSON REST APIs,
 while existing `TISComms` notifications are converted to JSON and published to
 Kafka. TISAgent does not require any modification.
+
+## J155 CORBA interfaces
+
+Use the J155 TIS manager and data definition headers and their corresponding
+prebuilt libraries from the project's standard SDK paths. The agent does not
+compile generated CORBA stubs itself.
+
+The STIS REST endpoints call the J155 ISTISManagerCorbaDef directly. The target
+TISAgent must implement and expose the requested methods using the same IDL.
 
 Clients obtain a TransActive Authentication session separately and send it in the
 `X-Transactive-Session-Id` header on every TIS REST request. `/health` does not
@@ -19,9 +28,8 @@ proxy and protect session IDs.
 - `--kafka-servers=<host:port,...>`: Kafka bootstrap servers.
 - `--kafka-spool-file=<path>`: optional file fallback for Kafka-style records.
 
-The STIS and TTIS servants are resolved automatically from the database for
-the TISBridgeAgent location, using the same discovery mechanism as STISManager
-and TTISManager.
+The STIS servant is resolved from the database for the bridge location
+using TISAgentAccessFactory.
 
 The location is read from the TISBridgeAgent entity.
 

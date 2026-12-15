@@ -6,8 +6,8 @@
 #include "core/utilities/src/DebugUtil.h"
 
 #include <cstdlib>
-#include <ctime>
 #include <sstream>
+#include <stdexcept>
 #include <vector>
 
 namespace
@@ -20,23 +20,26 @@ namespace
         return out.str();
     }
 
-    std::string accepted(long timestamp = 0)
+    std::string accepted()
     {
         std::vector<std::string> fields;
         fields.push_back(TA_IRS_App::TisJsonUtil::property("accepted", "true", true));
-        if (timestamp != 0)
-        {
-            fields.push_back(TA_IRS_App::TisJsonUtil::property("timestamp", number(timestamp), true));
-        }
         return TA_IRS_App::TisJsonUtil::object(fields);
+    }
+
+    unsigned long checkedUnsigned(const std::map<std::string, std::string>& request,
+                                  const char* key, unsigned long maximum, unsigned long defaultValue = 0)
+    {
+        const unsigned long value = TA_IRS_App::TisJsonUtil::parseUnsigned(request, key, defaultValue);
+        if (value > maximum) throw std::invalid_argument(std::string("Invalid ") + key);
+        return value;
     }
 }
 
 namespace TA_IRS_App
 {
     TisRestController::TisRestController()
-        : m_stisAgent(TA_Base_Bus::TISAgentAccessFactory::getInstance().getSTISAgent()),
-          m_ttisAgent(TA_Base_Bus::TISAgentAccessFactory::getInstance().getTTISAgent())
+        : m_stisAgent(TA_Base_Bus::TISAgentAccessFactory::getInstance().getSTISAgent())
     {
     }
 
@@ -73,7 +76,7 @@ namespace TA_IRS_App
 
             if (method == "GET" && path == "/api/tis/stis/ratis")
             {
-                TA_Base_Bus::ISTISManagerCorbaDef::RATISMessageList_var data = m_stisAgent->getAllIncomingRATISMessages();
+                TA_Base_Core::RATISMessageList_var data = m_stisAgent->getAllIncomingRATISMessages();
                 return TisJsonConverter::toJson(data.in());
             }
 
@@ -84,28 +87,10 @@ namespace TA_IRS_App
                 });
             }
 
-            if (method == "GET" && path == "/api/tis/ttis/downloads")
-            {
-                TA_Base_Core::TrainDownloadList_var data = m_ttisAgent->getCurrentTrainDownloads();
-                return TisJsonConverter::toJson(data.in());
-            }
-
-            if (method == "GET" && path == "/api/tis/ttis/versions")
-            {
-                TA_Base_Core::TrainDataVersionList_var data = m_ttisAgent->getTrainDataVersions();
-                return TisJsonConverter::toJson(data.in());
-            }
-
-            if (method == "GET" && path == "/api/tis/ttis/version-alarms")
-            {
-                TA_Base_Core::TrainDataVersionAlarmList_var data = m_ttisAgent->getTrainDataAlarms();
-                return TisJsonConverter::toJson(data.in());
-            }
-
             std::string pathId = getPathId(path, "/api/tis/stis/ratis/");
             if (method == "GET" && !pathId.empty())
             {
-                TA_Base_Bus::ISTISManagerCorbaDef::RATISMessageDetails_var data =
+                TA_Base_Core::RATISMessageDetails_var data =
                     m_stisAgent->getIncomingRATISMessage(std::strtol(pathId.c_str(), 0, 10));
                 return TisJsonConverter::toJson(data.in());
             }
@@ -138,6 +123,8 @@ namespace TA_IRS_App
             {
                 TA_Base_Core::STISDestinationList destinations = TisJsonConverter::toStisDestinations(request);
                 TA_Base_Core::DisplayAttributes display;
+                display.fontType = static_cast<TA_Base_Core::ETTISLEDFontType>(checkedUnsigned(request, "fontType", 1));
+                display.rowPosition = static_cast<TA_Base_Core::ETTISRowPosition>(checkedUnsigned(request, "rowPosition", 0));
                 display.displayMode = TisJsonConverter::displayMode(TisJsonUtil::getString(request, "displayMode"));
                 display.scrollSpeed = static_cast<TA_Base_Core::EScrollSpeed>(TisJsonUtil::parseUnsigned(request, "scrollSpeed", 0));
                 display.repeatInterval = static_cast<CORBA::Short>(TisJsonUtil::parseUnsigned(request, "repeatInterval", 0));
@@ -241,64 +228,11 @@ namespace TA_IRS_App
                 return accepted();
             }
 
-            if (method == "POST" && path == "/api/tis/ttis/display/predefined")
-            {
-                const long timestamp = TisJsonUtil::parseLong(request, "timestamp", static_cast<long>(std::time(0)));
-                TA_Base_Core::TrainList trains = TisJsonConverter::toTrainList(request);
-                TA_Base_Core::TTISPredefinedMessageParameters parameters = toTtisPredefined(request);
-                m_ttisAgent->submitPredefinedDisplayRequest(trains, parameters, timestamp, sessionId.c_str());
-                return accepted(timestamp);
-            }
-
-            if (method == "POST" && path == "/api/tis/ttis/display/free-text")
-            {
-                const long timestamp = TisJsonUtil::parseLong(request, "timestamp", static_cast<long>(std::time(0)));
-                TA_Base_Core::TrainList trains = TisJsonConverter::toTrainList(request);
-                TA_Base_Core::TTISFreeTextMessageParameters parameters = toTtisFreeText(request);
-                m_ttisAgent->submitAdHocDisplayRequest(trains, parameters, timestamp, sessionId.c_str());
-                return accepted(timestamp);
-            }
-
-            if (method == "POST" && path == "/api/tis/ttis/display/clear")
-            {
-                const long timestamp = TisJsonUtil::parseLong(request, "timestamp", static_cast<long>(std::time(0)));
-                TA_Base_Core::TrainList trains = TisJsonConverter::toTrainList(request);
-                TA_Base_Core::TTISMessageResetParameters parameters = toTtisReset(request);
-                m_ttisAgent->submitClearRequest(trains, parameters, timestamp, sessionId.c_str());
-                return accepted(timestamp);
-            }
-
-            TA_Base_Core::TrainList trains = TisJsonConverter::toTrainList(request);
-            if (method == "POST" && path == "/api/tis/ttis/message-library/download")
-            {
-                m_ttisAgent->downloadNextMessageLibrary(trains, sessionId.c_str());
-                return accepted();
-            }
-            if (method == "POST" && path == "/api/tis/ttis/message-library/upgrade")
-            {
-                m_ttisAgent->upgradeMessageLibrary(trains, sessionId.c_str());
-                return accepted();
-            }
-            if (method == "POST" && path == "/api/tis/ttis/time-schedule/download")
-            {
-                m_ttisAgent->downloadCurrentTimeSchedule(trains, sessionId.c_str());
-                return accepted();
-            }
-            if (method == "POST" && path == "/api/tis/ttis/time-schedule/upgrade")
-            {
-                m_ttisAgent->upgradeTimeSchedule(trains, sessionId.c_str());
-                return accepted();
-            }
-            if (method == "POST" && path == "/api/tis/ttis/time-schedule/change")
-            {
-                m_ttisAgent->timeScheduleChanged(
-                    TisJsonUtil::parseUnsigned(request, "timeSchedulePkey", 0),
-                    TisJsonConverter::timeScheduleChangeType(TisJsonUtil::getString(request, "changeType")),
-                    sessionId.c_str());
-                return accepted();
-            }
-
             return error(statusCode, 404, "Unknown endpoint");
+        }
+        catch (const std::invalid_argument& e)
+        {
+            return error(statusCode, 400, e.what());
         }
         catch (const CORBA::Exception&)
         {
@@ -312,43 +246,6 @@ namespace TA_IRS_App
         {
             return error(statusCode, 500, "Unknown error");
         }
-    }
-
-    TA_Base_Core::TTISPredefinedMessageParameters TisRestController::toTtisPredefined(const std::map<std::string, std::string>& request) const
-    {
-        TA_Base_Core::TTISPredefinedMessageParameters result;
-        result.pidList = TisJsonConverter::toTrainPidList(request);
-        result.libraryVersion = static_cast<CORBA::UShort>(TisJsonUtil::parseUnsigned(request, "libraryVersion", 0));
-        result.librarySection = TisJsonConverter::librarySection(TisJsonUtil::getString(request, "librarySection"));
-        result.messageId = static_cast<CORBA::Octet>(TisJsonUtil::parseUnsigned(request, "messageId", 0));
-        result.priority = static_cast<TA_Base_Core::ETTISMessagePriority>(TisJsonUtil::parseUnsigned(request, "priority", 0));
-        result.startTime = TisJsonUtil::getString(request, "startTime").c_str();
-        result.endTime = TisJsonUtil::getString(request, "endTime").c_str();
-        return result;
-    }
-
-    TA_Base_Core::TTISFreeTextMessageParameters TisRestController::toTtisFreeText(const std::map<std::string, std::string>& request) const
-    {
-        TA_Base_Core::TTISFreeTextMessageParameters result;
-        result.pidList = TisJsonConverter::toTrainPidList(request);
-        result.fontSize = static_cast<TA_Base_Core::ETTISLEDFontSize>(TisJsonUtil::parseUnsigned(request, "fontSize", 0));
-        result.justification = TisJsonConverter::justification(TisJsonUtil::getString(request, "justification"));
-        result.intensity = static_cast<TA_Base_Core::ETTISLEDIntensity>(TisJsonUtil::parseUnsigned(request, "intensity", 0));
-        result.displayMode = TisJsonConverter::displayMode(TisJsonUtil::getString(request, "displayMode"));
-        result.priority = static_cast<TA_Base_Core::ETTISMessagePriority>(TisJsonUtil::parseUnsigned(request, "priority", 0));
-        result.startTime = TisJsonUtil::getString(request, "startTime").c_str();
-        result.endTime = TisJsonUtil::getString(request, "endTime").c_str();
-        result.repeatInterval = static_cast<CORBA::Octet>(TisJsonUtil::parseUnsigned(request, "repeatInterval", 0));
-        result.message = TisJsonUtil::getString(request, "message").c_str();
-        return result;
-    }
-
-    TA_Base_Core::TTISMessageResetParameters TisRestController::toTtisReset(const std::map<std::string, std::string>& request) const
-    {
-        TA_Base_Core::TTISMessageResetParameters result;
-        result.pidList = TisJsonConverter::toTrainPidList(request);
-        result.messageType = static_cast<TA_Base_Core::ETTISClearType>(TisJsonUtil::parseUnsigned(request, "clearType", 0));
-        return result;
     }
 
     std::string TisRestController::error(int& statusCode, int code, const std::string& message)

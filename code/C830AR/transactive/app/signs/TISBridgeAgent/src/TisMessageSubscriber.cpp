@@ -83,7 +83,7 @@ namespace TA_IRS_App
             }
             else if (messageTypeKey == TA_Base_Core::TISComms::IncomingRATISMessage.getTypeKey())
             {
-                const TA_Base_Bus::ISTISManagerCorbaDef::IncomingRATISEvent* data = 0;
+                const TA_Base_Core::IncomingRATISEvent* data = 0;
                 if ((message.messageState >>= data) != 0)
                 {
                     publishMessage("IncomingRATISMessage", TisJsonConverter::toJson(*data));
@@ -91,7 +91,7 @@ namespace TA_IRS_App
             }
             else if (messageTypeKey == TA_Base_Core::TISComms::RATISStatusUpdate.getTypeKey())
             {
-                const TA_Base_Bus::ISTISManagerCorbaDef::RATISMessageApprovalDetails* data = 0;
+                const TA_Base_Core::RATISMessageApprovalDetails* data = 0;
                 if ((message.messageState >>= data) != 0)
                 {
                     publishMessage("RATISStatusUpdate", TisJsonConverter::toJson(*data));

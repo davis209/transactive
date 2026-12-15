@@ -1,5 +1,7 @@
 # TISBridgeAgent Kafka Integration Guide
 
+> J155 migration is incomplete. TTIS messages use the newer IDL types. The STIS/RATIS events below have not been verified against the new STIS service and must not be treated as supported.
+
 `TISBridgeAgent` subscribes to existing `TISComms` messages for its configured location, converts supported CORBA payloads to JSON, and publishes them to Kafka. Kafka is an asynchronous notification channel; REST remains the command and state-snapshot interface.
 
 Browsers should not connect directly to Kafka. The recommended design is for the third-party Web backend to consume Kafka and forward relevant events to browsers through WebSocket or SSE.
@@ -110,14 +112,11 @@ This event indicates that OCC manual RATIS vetting mode changed.
 
 Kafka events describe changes and do not guarantee a complete state when a consumer starts. On startup or reconnection, fetch snapshots from:
 
-- `/api/tis/ttis/downloads`
-- `/api/tis/ttis/versions`
-- `/api/tis/ttis/version-alarms`
 - `/api/tis/stis/library-versions`
 - `/api/tis/stis/ratis`
 - `/api/tis/stis/ratis-vetting`
 
-Then continue consuming Kafka. Consumers should persist offsets and apply updates idempotently by business key.
+TTIS download, version, and alarm snapshots are not exposed by this bridge and must be obtained elsewhere. Then continue consuming Kafka. Consumers should persist offsets and apply updates idempotently by business key.
 
 ## 6. File Spool Test Mode
 

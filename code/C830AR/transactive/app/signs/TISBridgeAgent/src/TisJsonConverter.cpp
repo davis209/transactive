@@ -29,7 +29,7 @@ namespace
         return static_cast<unsigned long>(std::strtoul(value.c_str(), 0, 10));
     }
 
-    void fillStrings(const Json& values, TA_Base_Core::PIDList& result)
+    void fillStrings(const Json& values, TA_Base_Core::PIDIdlist& result)
     {
         if (!values.is_array()) return;
         result.length(static_cast<CORBA::ULong>(values.size()));
@@ -61,24 +61,6 @@ namespace
 
 namespace TA_IRS_App
 {
-    TA_Base_Core::TrainList TisJsonConverter::toTrainList(const std::map<std::string, std::string>& request)
-    {
-        std::vector<unsigned long> values = TisJsonUtil::parseUnsignedArray(request, "trains");
-        TA_Base_Core::TrainList result;
-        result.length(static_cast<CORBA::ULong>(values.size()));
-        for (CORBA::ULong i = 0; i < result.length(); ++i) result[i] = static_cast<CORBA::Octet>(values[i]);
-        return result;
-    }
-
-    TA_Base_Core::TrainPIDList TisJsonConverter::toTrainPidList(const std::map<std::string, std::string>& request)
-    {
-        std::vector<unsigned long> values = TisJsonUtil::parseUnsignedArray(request, "pids");
-        TA_Base_Core::TrainPIDList result;
-        result.length(static_cast<CORBA::ULong>(values.size()));
-        for (CORBA::ULong i = 0; i < result.length(); ++i) result[i] = static_cast<TA_Base_Core::EPIDSelection>(values[i]);
-        return result;
-    }
-
     TA_Base_Core::STISDestinationList TisJsonConverter::toStisDestinations(const std::map<std::string, std::string>& request)
     {
         Json values = Json::parse(TisJsonUtil::getString(request, "destinations", "[]"));
@@ -104,12 +86,11 @@ namespace TA_IRS_App
     TA_Base_Core::EDisplayMode TisJsonConverter::displayMode(const std::string& value)
     {
         if (value == "SCROLL_RIGHT") return TA_Base_Core::SCROLL_RIGHT;
-        if (value == "SCROLL_UP") return TA_Base_Core::SCROLL_UP;
-        if (value == "SCROLL_DOWN") return TA_Base_Core::SCROLL_DOWN;
-        if (value == "INSTANT_ON") return TA_Base_Core::INSTANT_ON;
+        if (value == "SCROLL_CENTER") return TA_Base_Core::SCROLL_CENTER;
+        if (value == "ROLL_UP") return TA_Base_Core::ROLL_UP;
+        if (value == "ROLL_DOWN") return TA_Base_Core::ROLL_DOWN;
+        if (value == "ROLL_CENTER") return TA_Base_Core::ROLL_CENTER;
         if (value == "BLINKING") return TA_Base_Core::BLINKING;
-        if (value == "WIPING") return TA_Base_Core::WIPING;
-        if (value == "SNOW") return TA_Base_Core::SNOW;
         if (!value.empty() && value[0] >= '0' && value[0] <= '9') return static_cast<TA_Base_Core::EDisplayMode>(enumValue(value));
         return TA_Base_Core::SCROLL_LEFT;
     }
@@ -120,13 +101,6 @@ namespace TA_IRS_App
         if (value == "RIGHT" || value == "right") return TA_Base_Core::RIGHT;
         if (!value.empty() && value[0] >= '0' && value[0] <= '9') return static_cast<TA_Base_Core::EJustification>(enumValue(value));
         return TA_Base_Core::LEFT;
-    }
-
-    TA_Base_Core::ETimeScheduleChangeType TisJsonConverter::timeScheduleChangeType(const std::string& value)
-    {
-        if (value == "Deleted" || value == "deleted") return TA_Base_Core::Deleted;
-        if (value == "Modified" || value == "modified") return TA_Base_Core::Modified;
-        return TA_Base_Core::Added;
     }
 
     TA_Base_Core::ERATISMessageType TisJsonConverter::ratisMessageType(const std::string& value)
@@ -246,7 +220,7 @@ namespace TA_IRS_App
         });
     }
 
-    std::string TisJsonConverter::toJson(const TA_Base_Bus::ISTISManagerCorbaDef::IncomingRATISEvent& data)
+    std::string TisJsonConverter::toJson(const TA_Base_Core::IncomingRATISEvent& data)
     {
         return TisJsonUtil::object({
             TisJsonUtil::property("messageId", number(data.messageID), true),
@@ -256,7 +230,7 @@ namespace TA_IRS_App
         });
     }
 
-    std::string TisJsonConverter::toJson(const TA_Base_Bus::ISTISManagerCorbaDef::RATISMessageApprovalDetails& data)
+    std::string TisJsonConverter::toJson(const TA_Base_Core::RATISMessageApprovalDetails& data)
     {
         return TisJsonUtil::object({
             TisJsonUtil::property("messageId", number(data.messageID), true),
@@ -265,7 +239,7 @@ namespace TA_IRS_App
         });
     }
 
-    std::string TisJsonConverter::toJson(const TA_Base_Bus::ISTISManagerCorbaDef::RATISMessageDetails& data)
+    std::string TisJsonConverter::toJson(const TA_Base_Core::RATISMessageDetails& data)
     {
         return TisJsonUtil::object({
             TisJsonUtil::property("messageId", number(data.messageID), true),
@@ -285,49 +259,10 @@ namespace TA_IRS_App
         });
     }
 
-    std::string TisJsonConverter::toJson(const TA_Base_Bus::ISTISManagerCorbaDef::RATISMessageList& data)
+    std::string TisJsonConverter::toJson(const TA_Base_Core::RATISMessageList& data)
     {
         std::vector<std::string> values;
         for (CORBA::ULong i = 0; i < data.length(); ++i) values.push_back(toJson(data[i]));
-        return TisJsonUtil::array(values);
-    }
-
-    std::string TisJsonConverter::toJson(const TA_Base_Core::TrainDownloadList& data)
-    {
-        std::vector<std::string> values;
-        for (CORBA::ULong i = 0; i < data.length(); ++i)
-        {
-            values.push_back(TisJsonUtil::object({
-                TisJsonUtil::property("trainNumber", number(static_cast<unsigned long>(data[i].trainNumber)), true),
-                TisJsonUtil::property("predefinedDownloadInProgress", boolean(data[i].predefinedDownloadInProgress), true),
-                TisJsonUtil::property("timeScheduleDownloadInProgress", boolean(data[i].timeScheduleDownloadInProgress), true)
-            }));
-        }
-        return TisJsonUtil::array(values);
-    }
-
-    std::string TisJsonConverter::toJson(const TA_Base_Core::TrainDataVersionList& data)
-    {
-        std::vector<std::string> values;
-        for (CORBA::ULong i = 0; i < data.length(); ++i) values.push_back(toJson(data[i]));
-        return TisJsonUtil::array(values);
-    }
-
-    std::string TisJsonConverter::toJson(const TA_Base_Core::TrainDataVersionAlarmList& data)
-    {
-        std::vector<std::string> values;
-        for (CORBA::ULong i = 0; i < data.length(); ++i)
-        {
-            values.push_back(TisJsonUtil::object({
-                TisJsonUtil::property("trainNumber", number(static_cast<unsigned long>(data[i].trainNumber)), true),
-                TisJsonUtil::property("messageLibraryMismatchAlarm", data[i].messageLibraryMistmatchAlarm.in()),
-                TisJsonUtil::property("iscsLibraryVersion", number(data[i].iscsLibraryVersion), true),
-                TisJsonUtil::property("trainLibraryVersion", number(data[i].trainLibraryVersion), true),
-                TisJsonUtil::property("timeScheduleMismatchAlarm", data[i].timeScheduleMistmatchAlarm.in()),
-                TisJsonUtil::property("iscsScheduleVersion", number(data[i].iscsScheduleVersion), true),
-                TisJsonUtil::property("trainScheduleVersion", number(data[i].trainScheduleVersion), true)
-            }));
-        }
         return TisJsonUtil::array(values);
     }
 

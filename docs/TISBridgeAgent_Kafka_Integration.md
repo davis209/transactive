@@ -1,5 +1,7 @@
 # TISBridgeAgent Kafka 对接说明
 
+> J155 适配尚未完成：TTIS 消息使用新版 IDL 类型；下方 STIS/RATIS 事件在新版 STIS 服务上的产生和订阅尚未确认，不能认为已支持。
+
 `TISBridgeAgent` 订阅本 Location 的现有 `TISComms` 消息，把支持的 CORBA Payload 转换成 JSON 后发布到 Kafka。Kafka 只负责异步事件通知，不替代 REST API；命令提交和状态快照仍通过 REST 获取。
 
 浏览器不应直接连接 Kafka。推荐由第三方 Web 后端消费 Kafka，再通过 WebSocket 或 SSE 推送到浏览器。
@@ -44,7 +46,7 @@
 - `TisFreeTextMessageCommand`
 - `TisClearCommand`
 
-Web 后端使用 REST 返回的 `timestamp`，并结合 `originalCommand` 和 `trainId` 关联原请求。客户端的 Authentication Session 不会写入 Payload。
+事件包含 `timestamp`、`originalCommand` 和 `trainId`。Bridge 不提供 TTIS REST 接口；客户端的 Authentication Session 不会写入 Payload。
 
 ### `TisTrainDownloadUpdate`
 
@@ -128,14 +130,11 @@ Web 后端使用 REST 返回的 `timestamp`，并结合 `originalCommand` 和 `t
 
 Kafka 事件描述变化，不保证 Consumer 启动时一定能获得完整当前状态。Web 后端启动或重新连接时应先调用 REST：
 
-- `/api/tis/ttis/downloads`
-- `/api/tis/ttis/versions`
-- `/api/tis/ttis/version-alarms`
 - `/api/tis/stis/library-versions`
 - `/api/tis/stis/ratis`
 - `/api/tis/stis/ratis-vetting`
 
-然后再持续消费 Kafka。Consumer 应自行保存 Offset，并按业务主键进行幂等更新。
+TTIS 下载、版本和告警快照不由此 Bridge 的 REST 接口提供，需要通过其他系统获取。然后持续消费 Kafka；Consumer 应自行保存 Offset，并按业务主键进行幂等更新。
 
 ## 6. File Spool 测试模式
 
