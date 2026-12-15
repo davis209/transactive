@@ -48,6 +48,31 @@ namespace TA_IRS_App
         } while (db->moreData(raw));
         return devices;
     }
+    std::vector<TrainDvaMessage> TrainVoiceAccessFactory::getTrainDvaMessages()
+    {
+        TA_Base_Core::IDatabase* db = TA_Base_Core::DatabaseFactory::getInstance().getDatabase(TA_Base_Core::Pa_Cd, TA_Base_Core::Read);
+        TA_Base_Core::SQLStatement sql;
+        db->prepareSQLStatement(sql, "TRAINVOICE_SELECT_97010");
+        const char* names[] = {"PATDME_ID", "LABEL", "LIBRARY_VERSION"};
+        std::vector<std::string> columns(names, names + sizeof(names) / sizeof(names[0]));
+        TA_Base_Core::IData* raw = db->executeQuery(sql, columns);
+        std::vector<TrainDvaMessage> messages;
+        do
+        {
+            std::unique_ptr<TA_Base_Core::IData> data(raw);
+            for (unsigned long row = 0; row < data->getNumRows(); ++row)
+            {
+                TrainDvaMessage message = {};
+                message.messageId = data->getIntegerData(row, "PATDME_ID");
+                message.label = data->getStringData(row, "LABEL");
+                message.hasLibraryVersion = !data->isNull(row, "LIBRARY_VERSION");
+                if (message.hasLibraryVersion) message.libraryVersion = data->getIntegerData(row, "LIBRARY_VERSION");
+                messages.push_back(message);
+            }
+            data.reset(); raw = 0;
+        } while (db->moreData(raw));
+        return messages;
+    }
     std::vector<TrainVoiceCall> TrainVoiceAccessFactory::getActiveCalls()
     {
         TA_Base_Core::IDatabase* db = TA_Base_Core::DatabaseFactory::getInstance().getDatabase(TA_Base_Core::Radio_Cd, TA_Base_Core::Read);

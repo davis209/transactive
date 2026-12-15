@@ -41,6 +41,20 @@ namespace TA_IRS_App
         }
         try
         {
+            if (method == "GET" && path == "/api/train-voice/dva-messages")
+            {
+                const std::vector<TrainDvaMessage> messages = TrainVoiceAccessFactory::getInstance().getTrainDvaMessages();
+                nlohmann::json values = nlohmann::json::array();
+                for (const auto& message : messages)
+                {
+                    nlohmann::json item = {{"messageId", message.messageId}, {"label", message.label},
+                        {"selectable", message.messageId >= 0 && message.messageId <= 255}};
+                    item["libraryVersion"] = message.hasLibraryVersion ? nlohmann::json(message.libraryVersion) : nlohmann::json(nullptr);
+                    values.push_back(item);
+                }
+                status = 200;
+                return nlohmann::json({{"messages", values}}).dump();
+            }
             if (method == "GET" && (path == "/api/train-voice/heartbeat" || path == "/api/train-voice/md-di" || path == "/api/train-voice/md-rs422"))
             {
                 if (!m_transport) { status = 503; return "{\"error\":\"train transport unavailable\"}"; }

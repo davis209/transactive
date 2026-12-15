@@ -8,9 +8,15 @@
 namespace TA_IRS_App
 {
     static bool failQuery = false;
+    static std::vector<TrainDvaMessage> storedDvaMessages;
     static std::map<std::string, TrainVoiceCall> storedCalls;
     static std::map<unsigned long long, TrainVoiceCallRequest> storedRequests;
     TrainVoiceAccessFactory& TrainVoiceAccessFactory::getInstance() { static TrainVoiceAccessFactory factory; return factory; }
+    std::vector<TrainDvaMessage> TrainVoiceAccessFactory::getTrainDvaMessages()
+    {
+        if (failQuery) throw std::runtime_error("db failed");
+        return storedDvaMessages;
+    }
     std::vector<TrainVoiceDevice> TrainVoiceAccessFactory::getDevices()
     {
         if (failQuery) throw std::runtime_error("db failed");
@@ -67,6 +73,23 @@ int main()
 {
     TA_IRS_App::TrainVoiceReadService service;
     int status = 0;
+    nlohmann::json dva = nlohmann::json::parse(service.handle("GET", "/api/train-voice/dva-messages", "", status));
+    assert(status == 200 && dva["messages"].empty());
+    TA_IRS_App::storedDvaMessages.push_back({12, "Test", true, 3});
+    TA_IRS_App::storedDvaMessages.push_back({300, "Out of range", false, 0});
+    TA_IRS_App::storedDvaMessages.push_back({-1, "Negative", true, 0});
+    TA_IRS_App::storedDvaMessages.push_back({0, "Minimum", true, 0});
+    TA_IRS_App::storedDvaMessages.push_back({255, "Maximum", true, 0});
+    TA_IRS_App::storedDvaMessages.push_back({256, "Above maximum", true, 0});
+    dva = nlohmann::json::parse(service.handle("GET", "/api/train-voice/dva-messages", "", status));
+    assert(status == 200 && dva["messages"].size() == 6);
+    assert(dva["messages"][0]["messageId"] == 12 && dva["messages"][0]["libraryVersion"] == 3 && dva["messages"][0]["selectable"] == true);
+    assert(dva["messages"][1]["libraryVersion"].is_null() && dva["messages"][1]["selectable"] == false);
+    assert(dva["messages"][2]["messageId"] == -1 && dva["messages"][2]["selectable"] == false);
+    assert(dva["messages"][3]["selectable"] == true && dva["messages"][4]["selectable"] == true && dva["messages"][5]["selectable"] == false);
+    TA_IRS_App::failQuery = true;
+    service.handle("GET", "/api/train-voice/dva-messages", "", status); assert(status == 503);
+    TA_IRS_App::failQuery = false;
     nlohmann::json result = nlohmann::json::parse(service.handle("GET", "/api/train-voice/trains", "", status));
     assert(status == 200 && result["trains"].size() == 2);
     assert(result["trains"][0]["cars"][0]["devices"][0]["sipExtension"] == "1002");
@@ -109,6 +132,8 @@ int main()
         "{\"carId\":2,\"function\":10,\"start\":true,\"additional\":1}", status));
     assert(status == 200 && result["result"] == "PROCEED" && transport.sent.data[0] == 10);
     assert(result["calleeInfo"] == "123456");
+    control.handle("POST", "/api/train-voice/trains/1/audio-requests", "{\"carId\":2,\"function\":4,\"start\":true,\"additional\":12}", status);
+    assert(status == 200 && transport.sent.data[0] == 4 && transport.sent.data[2] == 12);
     result = nlohmann::json::parse(control.handle("POST", "/api/train-voice/trains/99/audio-requests",
         "{\"carId\":2,\"function\":10,\"start\":true,\"additional\":1}", status));
     assert(status == 200 && result["trainId"] == 1 && transport.sent.destinationTrainId == 1);

@@ -12,6 +12,7 @@ Both Control and Monitor modes can send train commands once UDP is bound; both m
 | --- | --- | --- |
 | GET | /health | UDP readiness |
 | GET | /api/train-voice/trains | Trains, cars, devices and SIP extensions |
+| GET | /api/train-voice/dva-messages | List train prerecorded announcement messages |
 | GET | /api/train-voice/active-calls | Current call records |
 | GET | /api/train-voice/call-requests | List pending driver and passenger requests |
 | DELETE | /api/train-voice/call-requests/{requestId} | Delete a pending request |
@@ -73,6 +74,16 @@ Returns enabled trains, cars and devices with SIP extensions. Empty trains or ca
 ```
 
 protocolDeviceId is the integer stored in configuration; this example is illustrative. Database errors return 503.
+
+### Train prerecorded messages GET /api/train-voice/dva-messages
+
+Reads `pa_train_dva_message` using the `Pa_Cd` read connection, ordered by `patdme_id`:
+
+```json
+{"messages":[{"messageId":12,"label":"Next station","libraryVersion":3,"selectable":true},{"messageId":300,"label":"Example","libraryVersion":null,"selectable":false}]}
+```
+
+`messageId` is `patdme_id`; `libraryVersion` may be null. `selectable` only indicates that the ID fits in one byte (0–255), not that it exists in a train's library. Whether 0 is valid depends on the protocol and library. Use a selected `messageId` as the `additional` value in an audio request with `function: 4`. An empty table returns `{"messages":[]}`; database failure returns 503. Each request reads the database without filtering by train library version.
 
 ## 4 GET /api/train-voice/active-calls
 

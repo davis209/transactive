@@ -8,3 +8,4 @@ TRAINVOICE_SELECT_97006=SELECT train_id,car_id,device_key,audio_function,sip_ext
 TRAINVOICE_INSERT_97007=INSERT INTO train_voice_call_request (train_id,request_type,source_device_id) VALUES (%s,'%s',%s) ON DUPLICATE KEY UPDATE request_id=request_id
 TRAINVOICE_SELECT_97008=SELECT request_id,train_id,request_type,source_device_id,CAST(received_at AS CHAR) AS received_at FROM train_voice_call_request ORDER BY received_at,request_id
 TRAINVOICE_DELETE_97009=DELETE FROM train_voice_call_request WHERE request_id=%s
+TRAINVOICE_SELECT_97010=SELECT patdme_id,label,library_version FROM pa_train_dva_message ORDER BY patdme_id

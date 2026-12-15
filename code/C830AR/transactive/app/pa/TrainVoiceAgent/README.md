@@ -37,6 +37,9 @@ requests. When both instances receive the same event, duplicate Kafka messages
 may be produced. Overlapping instances, retries and
 failover can still result in duplicate or missed Kafka notifications.
 
+GET /api/train-voice/dva-messages reads pa_train_dva_message using Pa_Cd Read;
+messageId maps to function 4's additional byte. selectable means only 0–255,
+and does not guarantee the train has the matching library version.
 GET /api/train-voice/trains and GET /api/train-voice/active-calls read the
 database. SIP clients create calls with POST /api/train-voice/active-calls and
 delete them with DELETE /api/train-voice/active-calls/{callId}. The client supplies
@@ -86,7 +89,8 @@ The MySQL schema is in database/train_voice_mysql.sql. The SQL registrations are
 in database/sqlcode_train_voice.txt and must also be present in TA_BASE's
 core/data_access_interface/src/sqlcode.txt; regenerate and rebuild TA_DAI using
 the project SQL generator. Radio_Cd Read and Write must reference the database
-containing those tables. The schema is a proposal and has not been applied or
+containing those tables. Pa_Cd Read must reference the database containing
+pa_train_dva_message. The schema is a proposal and has not been applied or
 validated against the target database. startedAt uses the DB session timezone.
 For installations with existing tables, the additional table is provided by
 database/train_voice_call_request_mysql.sql; do not run both schema files on the

@@ -13,6 +13,8 @@ C# WinForms 客户端，兼容 Visual Studio 2017 和 .NET Framework 4.6.1，不
 
 提供健康检查、列车查询、当前通话查询/创建/删除、通话请求查询/删除、音频请求、自由文本、列车控制和 PI 命令模板，以及 0x08 心跳、0x09 MD DI 和 0x0D MD RS422 原始消息查询模板。已移除旧版 0x0B `train-information` 模板。自由文本按 UTF-8 发送，服务端限制 255 字节。
 
+“List train DVA messages” 模板查询列车预录广播消息；返回的可选 messageId 可用于 function 4 的 additional。
+
 `202` 只表示 Agent 已发送 UDP，不能证明列车或 PI 已执行；音频请求或自由文本请求的 `504` 表示回复或确认超时，结果未知。自由文本的 `200` 表示在等待窗口收到一条 0x26，不保证显示成功。使用真实 Agent 时，需要其数据库、列车 UDP 配置及运行状态满足相应接口要求；列车协议可配合独立的 TrainVoiceSimulator 测试。调用创建、删除和控制接口会改变服务状态或发送列车命令，请使用测试环境。
 
 当前客户端不处理 SIP 或 Kafka，不提供自定义认证头；需要认证的部署应使用测试网关或在客户端扩展认证。服务端本身的实际安全配置以 TrainVoiceAgent 为准。

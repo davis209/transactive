@@ -4,6 +4,13 @@
 
 namespace TA_IRS_App
 {
+    struct TrainDvaMessage
+    {
+        int messageId;
+        std::string label;
+        bool hasLibraryVersion;
+        int libraryVersion;
+    };
     struct TrainVoiceDevice
     {
         unsigned long trainId, carId, carPosition, deviceKey, protocolDeviceId, controlPort;

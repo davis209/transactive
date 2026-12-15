@@ -32,7 +32,7 @@ namespace TrainVoiceRestClientSimulator
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(8) };
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 125)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70)); layout.RowStyles.Add(new RowStyle(SizeType.Percent, 43)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 46)); layout.RowStyles.Add(new RowStyle(SizeType.Percent, 57)); Controls.Add(layout);
             var config = Flow();
-            templates.Items.AddRange(new object[] { "Health check", "List trains", "List current calls", "Create call", "Delete call", "List pending call requests", "Delete call request", "0x01 audio request", "0x25 live text", "0x0A train control", "0x08 heartbeat query", "0x04 PI command", "0x09 MD DI query", "0x0D MD RS422 query" });
+            templates.Items.AddRange(new object[] { "Health check", "List trains", "List current calls", "Create call", "Delete call", "List pending call requests", "Delete call request", "0x01 audio request", "0x25 live text", "0x0A train control", "0x08 heartbeat query", "0x04 PI command", "0x09 MD DI query", "0x0D MD RS422 query", "List train DVA messages" });
             config.Controls.AddRange(new Control[] { LabelOf("Service URL"), baseUrl, LabelOf("Request template"), templates, ButtonOf("Load template", (s,e) => ApplyTemplate()), LabelOf("Train ID"), train, LabelOf("callId"), callId, ButtonOf("New UUID", (s,e) => callId.Text = Guid.NewGuid().ToString()), LabelOf("requestId"), requestId });
             layout.Controls.Add(Group("1  Service and template parameters", config), 0, 0);
             var address = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3 }; address.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90)); address.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); address.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
@@ -63,6 +63,7 @@ namespace TrainVoiceRestClientSimulator
                 case 11: verb = "POST"; endpoint = target + "pi-commands"; json = "{\r\n  \"carId\": 101,\r\n  \"command\": 1\r\n}"; break;
                 case 12: endpoint = root + "md-di"; break;
                 case 13: endpoint = root + "md-rs422"; break;
+                case 14: endpoint = root + "dva-messages"; break;
             }
             method.SelectedItem = verb; path.Text = endpoint; body.Text = json;
         }

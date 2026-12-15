@@ -12,6 +12,7 @@ Control 和 Monitor 模式均可发送列车命令，前提是 UDP 已绑定；C
 | --- | --- | --- |
 | GET | /health | 查询 UDP 就绪状态 |
 | GET | /api/train-voice/trains | 查询列车、车辆、设备和 SIP 号码 |
+| GET | /api/train-voice/dva-messages | 查询列车预录广播消息 |
 | GET | /api/train-voice/active-calls | 查询当前通话 |
 | GET | /api/train-voice/call-requests | 查询待处理司机及乘客请求 |
 | DELETE | /api/train-voice/call-requests/{requestId} | 删除待处理请求 |
@@ -73,6 +74,16 @@ UDP Socket 已绑定且传输服务运行时返回 HTTP 200 和 {"status":"ok"}�
 ```
 
 protocolDeviceId 是数据库保存的整数；示例仅说明格式。数据库失败返回 503。
+
+### 列车预录广播消息 GET /api/train-voice/dva-messages
+
+从 `Pa_Cd` 只读连接查询 `pa_train_dva_message`，按 `patdme_id` 升序返回：
+
+```json
+{"messages":[{"messageId":12,"label":"Next station","libraryVersion":3,"selectable":true},{"messageId":300,"label":"Example","libraryVersion":null,"selectable":false}]}
+```
+
+`messageId` 对应 `patdme_id`，`libraryVersion` 对应可为空的 `library_version`。`selectable` 仅表示 ID 可编码为 0–255 的单字节，不能证明列车消息库中存在该消息；0 是否可用由协议和消息库决定。选择消息后，将 `messageId` 作为音频请求中 `function: 4` 的 `additional` 值。空表返回 `{"messages":[]}`，数据库错误返回 503。接口每次查询数据库，不根据列车版本过滤。
 
 ## 4 GET /api/train-voice/active-calls
 

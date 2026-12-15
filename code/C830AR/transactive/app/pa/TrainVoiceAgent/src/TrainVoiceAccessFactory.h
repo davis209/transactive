@@ -8,6 +8,7 @@ namespace TA_IRS_App
     public:
         static TrainVoiceAccessFactory& getInstance();
         std::vector<TrainVoiceDevice> getDevices();
+        std::vector<TrainDvaMessage> getTrainDvaMessages();
         std::vector<TrainVoiceCall> getActiveCalls();
         // Atomic no-op on duplicate; returns false if the same ID has different content.
         bool addActiveCall(const TrainVoiceCall& call);
