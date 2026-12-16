@@ -36,15 +36,22 @@ namespace TA_IRS_App
             for (unsigned long row = 0; row < data->getNumRows(); ++row)
             {
                 TrainVoiceDevice d;
-                d.trainId = data->getUnsignedLongData(row, "TRAIN_ID"); d.trainName = data->getStringData(row, "TRAIN_NAME");
-                d.carId = data->getUnsignedLongData(row, "CAR_ID"); d.carName = data->getStringData(row, "CAR_NAME");
-                d.carPosition = data->getUnsignedLongData(row, "CAR_POSITION"); d.deviceKey = data->getUnsignedLongData(row, "DEVICE_KEY");
-                d.deviceType = data->getStringData(row, "DEVICE_TYPE"); d.deviceName = data->getStringData(row, "DEVICE_NAME");
-                d.protocolDeviceId = data->getUnsignedLongData(row, "PROTOCOL_DEVICE_ID"); d.ipAddress = data->getStringData(row, "IP_ADDRESS");
-                d.controlPort = data->getUnsignedLongData(row, "CONTROL_PORT"); d.sipExtension = data->getStringData(row, "SIP_EXTENSION");
+                d.trainId = data->getUnsignedLongData(row, "TRAIN_ID");
+                d.trainName = data->getStringData(row, "TRAIN_NAME");
+                d.carId = data->getUnsignedLongData(row, "CAR_ID");
+                d.carName = data->getStringData(row, "CAR_NAME");
+                d.carPosition = data->getUnsignedLongData(row, "CAR_POSITION");
+                d.deviceKey = data->getUnsignedLongData(row, "DEVICE_KEY");
+                d.deviceType = data->getStringData(row, "DEVICE_TYPE");
+                d.deviceName = data->getStringData(row, "DEVICE_NAME");
+                d.protocolDeviceId = data->getUnsignedLongData(row, "PROTOCOL_DEVICE_ID");
+                d.ipAddress = data->getStringData(row, "IP_ADDRESS");
+                d.controlPort = data->getUnsignedLongData(row, "CONTROL_PORT");
+                d.sipExtension = data->getStringData(row, "SIP_EXTENSION");
                 devices.push_back(d);
             }
-            data.reset(); raw = 0;
+            data.reset();
+            raw = 0;
         } while (db->moreData(raw));
         return devices;
     }
@@ -69,7 +76,8 @@ namespace TA_IRS_App
                 if (message.hasLibraryVersion) message.libraryVersion = data->getIntegerData(row, "LIBRARY_VERSION");
                 messages.push_back(message);
             }
-            data.reset(); raw = 0;
+            data.reset();
+            raw = 0;
         } while (db->moreData(raw));
         return messages;
     }
@@ -88,19 +96,28 @@ namespace TA_IRS_App
             for (unsigned long row = 0; row < data->getNumRows(); ++row)
             {
                 TrainVoiceCall c;
-                c.callId = data->getStringData(row, "CALL_ID"); c.trainId = data->getUnsignedLongData(row, "TRAIN_ID");
-                c.carId = data->getUnsignedLongData(row, "CAR_ID"); c.deviceKey = data->getUnsignedLongData(row, "DEVICE_KEY");
-                c.audioFunction = data->getUnsignedLongData(row, "AUDIO_FUNCTION"); c.sipExtension = data->getStringData(row, "SIP_EXTENSION");
-                c.sipCallId = data->getStringData(row, "SIP_CALL_ID"); c.clientId = data->getStringData(row, "CLIENT_ID");
-                c.startedAt = data->getStringData(row, "STARTED_AT"); calls.push_back(c);
+                c.callId = data->getStringData(row, "CALL_ID");
+                c.trainId = data->getUnsignedLongData(row, "TRAIN_ID");
+                c.carId = data->getUnsignedLongData(row, "CAR_ID");
+                c.deviceKey = data->getUnsignedLongData(row, "DEVICE_KEY");
+                c.audioFunction = data->getUnsignedLongData(row, "AUDIO_FUNCTION");
+                c.sipExtension = data->getStringData(row, "SIP_EXTENSION");
+                c.sipCallId = data->getStringData(row, "SIP_CALL_ID");
+                c.clientId = data->getStringData(row, "CLIENT_ID");
+                c.startedAt = data->getStringData(row, "STARTED_AT");
+                calls.push_back(c);
             }
-            data.reset(); raw = 0;
+            data.reset();
+            raw = 0;
         } while (db->moreData(raw));
         return calls;
     }
     bool TrainVoiceAccessFactory::addActiveCall(const TrainVoiceCall& call)
     {
-        validateText(call.callId); validateText(call.sipExtension); validateText(call.sipCallId); validateText(call.clientId);
+        validateText(call.callId);
+        validateText(call.sipExtension);
+        validateText(call.sipCallId);
+        validateText(call.clientId);
         TA_Base_Core::IDatabase* db = TA_Base_Core::DatabaseFactory::getInstance().getDatabase(TA_Base_Core::Radio_Cd, TA_Base_Core::Write);
         TA_Base_Core::SQLStatement sql;
         db->prepareSQLStatement(sql, "TRAINVOICE_INSERT_97003", db->escapeInsertString(call.callId), call.trainId,
@@ -160,7 +177,8 @@ namespace TA_IRS_App
                 request.receivedAt = data->getStringData(row, "RECEIVED_AT");
                 requests.push_back(request);
             }
-            data.reset(); raw = 0;
+            data.reset();
+            raw = 0;
         } while (db->moreData(raw));
         return requests;
     }

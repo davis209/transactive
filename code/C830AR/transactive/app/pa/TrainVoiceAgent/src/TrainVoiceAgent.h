@@ -8,7 +8,14 @@
 #include "bus/scada/DataNodeAgentCorbaDef_Impl/src/IDataNodeAgent.h"
 #include "bus/scada/DataPointAgentCorbaDef_Impl/src/DataPointAgentCorbaDef_Impl.h"
 
-namespace TA_Base_Bus { class GenericAgent; class IEntity; class DataPoint; class DataNode; class DataPointFactory; }
+namespace TA_Base_Bus
+{
+class GenericAgent;
+class IEntity;
+class DataPoint;
+class DataNode;
+class DataPointFactory;
+} // namespace TA_Base_Bus
 namespace TA_Base_Core { class ConfigUpdateDetails; }
 
 namespace TA_IRS_App
@@ -18,6 +25,7 @@ namespace TA_IRS_App
     class TrainEventPublisher;
     class TrainVoiceReadService;
     class TrainVoiceTransport;
+    class TrainVoiceScada;
     class TrainVoiceAgent : public virtual TA_Base_Bus::IGenericAgentUser,
                             public virtual TA_Base_Bus::IDataPointAgent,
                             public virtual TA_Base_Bus::IDataNodeAgent
@@ -42,6 +50,7 @@ namespace TA_IRS_App
         virtual void getAllDataNodes(std::map<unsigned long, TA_Base_Bus::DataNode*>& nodes);
     private:
         virtual void checkOperationMode() {}
+        std::unique_ptr<TrainVoiceScada> m_scada;
         TA_Base_Bus::GenericAgent* m_genericAgent;
         TA_Base_Core::EOperationMode m_operationMode;
         std::unique_ptr<TrainRestController> m_restController;

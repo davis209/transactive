@@ -1,5 +1,6 @@
 #include "../src/TrainVoiceReadService.h"
 #include "../src/TrainVoiceAccessFactory.h"
+#include "../src/ITrainVoiceFrameSink.h"
 #include "../src/json.hpp"
 #include <cassert>
 #include <stdexcept>
@@ -53,6 +54,15 @@ namespace TA_IRS_App
     void TrainVoiceAccessFactory::removePendingRequest(unsigned long long id) { storedRequests.erase(id); }
 }
 
+class FakeFrameSink : public TA_IRS_App::ITrainVoiceFrameSink
+{
+public:
+    std::vector<uint8_t> bytes; std::string source; unsigned int age = 0; bool accept = true;
+    void receiveUdpFrame(const std::vector<uint8_t>&, const std::string&) {}
+    bool receiveForwardedFrame(const std::vector<uint8_t>& value, const std::string& ip, unsigned int ageMs, std::string& error)
+    { bytes = value; source = ip; age = ageMs; if (!accept) error = "not control or queue unavailable"; return accept; }
+};
+
 class FakeTransport : public TA_IRS_App::ITrainVoiceTransport
 {
 public:
@@ -73,6 +83,13 @@ int main()
 {
     TA_IRS_App::TrainVoiceReadService service;
     int status = 0;
+    FakeFrameSink sink;
+    TA_IRS_App::TrainVoiceReadService forwarded(0, &sink);
+    forwarded.handle("POST", "/internal/train-voice/forward-frame", "{\"frameBytes\":[2,255],\"sourceIp\":\"10.0.0.1\",\"ageMs\":12}", status);
+    assert(status == 202 && sink.bytes == std::vector<uint8_t>({2,255}) && sink.source == "10.0.0.1" && sink.age == 12);
+    forwarded.handle("POST", "/internal/train-voice/forward-frame", "{\"frameBytes\":[256],\"sourceIp\":\"x\",\"ageMs\":0}", status); assert(status == 400);
+    sink.accept = false;
+    forwarded.handle("POST", "/internal/train-voice/forward-frame", "{\"frameBytes\":[2],\"sourceIp\":\"x\",\"ageMs\":0}", status); assert(status == 503);
     nlohmann::json dva = nlohmann::json::parse(service.handle("GET", "/api/train-voice/dva-messages", "", status));
     assert(status == 200 && dva["messages"].empty());
     TA_IRS_App::storedDvaMessages.push_back({12, "Test", true, 3});

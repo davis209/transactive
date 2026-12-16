@@ -76,7 +76,11 @@ namespace TA_IRS_App
         m_server->Delete(".*", handler);
         m_server->set_payload_max_length(1024 * 1024);
     }
-    TrainRestServer::~TrainRestServer() { terminate(); delete m_server; }
+    TrainRestServer::~TrainRestServer()
+    {
+        terminate();
+        delete m_server;
+    }
     void TrainRestServer::run()
     {
         if (!m_server->listen(m_bindAddress.c_str(), m_port))

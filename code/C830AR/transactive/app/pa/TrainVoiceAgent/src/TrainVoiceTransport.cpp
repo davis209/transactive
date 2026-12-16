@@ -2,6 +2,7 @@
 #include "TrainEventConverter.h"
 #include "TrainEventPublisher.h"
 #include "TrainVoiceAccessFactory.h"
+#include "ITrainVoiceFrameSink.h"
 #include "core/utilities/src/DebugUtil.h"
 #include <algorithm>
 #include <exception>
@@ -20,16 +21,29 @@ namespace TA_IRS_App
         m_kafkaPublishingEnabled = enabled;
     }
     bool TrainVoiceTransport::ready() const { return m_ready && m_running; }
-    void TrainVoiceTransport::terminate() { m_running = false; m_ready = false; m_requests.cancelAll(); std::lock_guard<std::mutex> guard(m_liveTextLock); m_liveTextCondition.notify_all(); }
+    void TrainVoiceTransport::terminate()
+    {
+        m_running = false;
+        m_ready = false;
+        m_requests.cancelAll();
+        std::lock_guard<std::mutex> guard(m_liveTextLock);
+        m_liveTextCondition.notify_all();
+    }
     void TrainVoiceTransport::run()
     {
         while (m_running)
         {
-            { std::lock_guard<std::mutex> guard(m_publisherLock); m_publisher.poll(); }
+            {
+                std::lock_guard<std::mutex> guard(m_publisherLock);
+                m_publisher.poll();
+            }
             if (!m_ready)
             {
                 std::string error;
-                { std::lock_guard<std::mutex> guard(m_socketLock); m_ready = m_socket.open(m_bindAddress, m_port, error); }
+                {
+                    std::lock_guard<std::mutex> guard(m_socketLock);
+                    m_ready = m_socket.open(m_bindAddress, m_port, error);
+                }
                 if (!m_ready)
                 {
                     LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Train UDP bind failed: %s", error.c_str());
@@ -41,7 +55,10 @@ namespace TA_IRS_App
             std::string source, error;
             uint16_t sourcePort = 0;
             bool received = false;
-            { std::lock_guard<std::mutex> guard(m_socketLock); received = m_socket.receive(bytes, source, sourcePort, 50, error); }
+            {
+                std::lock_guard<std::mutex> guard(m_socketLock);
+                received = m_socket.receive(bytes, source, sourcePort, 50, error);
+            }
             if (received && m_running)
             {
                 std::ostringstream hex;
@@ -74,33 +91,69 @@ namespace TA_IRS_App
     {
         error.clear();
         if (requestFrame.type != 0x01 || requestFrame.data.size() != 4)
-        { error = "Invalid audio request"; return TrainRequestManager::Cancelled; }
-        if (!ready()) { error = "Train transport unavailable"; return TrainRequestManager::Cancelled; }
+        {
+            error = "Invalid audio request";
+            return TrainRequestManager::Cancelled;
+        }
+        if (!ready())
+        {
+            error = "Train transport unavailable";
+            return TrainRequestManager::Cancelled;
+        }
         TrainRequestManager::TicketPtr ticket = m_requests.reserve(requestFrame.destinationTrainId, requestFrame.data[0], requestFrame.destinationDevice);
-        if (!ticket) { error = "No sequence available"; return TrainRequestManager::Cancelled; }
+        if (!ticket)
+        {
+            error = "No sequence available";
+            return TrainRequestManager::Cancelled;
+        }
         TrainFrame frame = requestFrame;
         frame.sequence = ticket->sequence;
         std::vector<uint8_t> bytes;
-        if (!TrainProtocol::encode(frame, bytes, error)) { m_requests.cancel(ticket); return TrainRequestManager::Cancelled; }
+        if (!TrainProtocol::encode(frame, bytes, error))
+        {
+            m_requests.cancel(ticket);
+            return TrainRequestManager::Cancelled;
+        }
         ++m_sendWaiters;
         {
             std::lock_guard<std::mutex> guard(m_socketLock);
             --m_sendWaiters;
             if (!ready() || !m_socket.send(ip, port, bytes, error))
-            { m_requests.cancel(ticket); if (error.empty()) error = "Train transport unavailable"; return TrainRequestManager::Cancelled; }
+            {
+                m_requests.cancel(ticket);
+                if (error.empty())
+                    error = "Train transport unavailable";
+                return TrainRequestManager::Cancelled;
+            }
         }
         return m_requests.wait(ticket, std::chrono::seconds(5), reply);
     }
     bool TrainVoiceTransport::send(const TrainFrame& input, const std::string& ip, unsigned short port, std::string& error)
     {
-        if (input.type != 0x04 && input.type != 0x25 && input.type != 0x0a) { error = "Unsupported unacknowledged message"; return false; }
-        if (!ready()) { error = "Train transport unavailable"; return false; }
+        if (input.type != 0x04 && input.type != 0x25 && input.type != 0x0a)
+        {
+            error = "Unsupported unacknowledged message";
+            return false;
+        }
+        if (!ready())
+        {
+            error = "Train transport unavailable";
+            return false;
+        }
         TrainRequestManager::TicketPtr ticket = m_requests.reserve(input.destinationTrainId, 0, input.destinationDevice);
-        if (!ticket) { error = "No sequence available"; return false; }
+        if (!ticket)
+        {
+            error = "No sequence available";
+            return false;
+        }
         TrainFrame frame = input;
         frame.sequence = ticket->sequence;
         std::vector<uint8_t> bytes;
-        if (!TrainProtocol::encode(frame, bytes, error)) { m_requests.cancel(ticket); return false; }
+        if (!TrainProtocol::encode(frame, bytes, error))
+        {
+            m_requests.cancel(ticket);
+            return false;
+        }
         bool sent = false;
         ++m_sendWaiters;
         {
@@ -115,13 +168,23 @@ namespace TA_IRS_App
     TrainRequestManager::WaitResult TrainVoiceTransport::sendLiveText(const TrainFrame& frame, const std::string& ip,
         unsigned short port, std::string& error)
     {
-        if (frame.type != 0x25) { error = "Invalid live text request"; return TrainRequestManager::Cancelled; }
+        if (frame.type != 0x25)
+        {
+            error = "Invalid live text request";
+            return TrainRequestManager::Cancelled;
+        }
         std::lock_guard<std::mutex> serial(m_liveTextSerial);
         std::unique_lock<std::mutex> guard(m_liveTextLock);
-        m_liveTextWaiting = true; m_liveTextAcknowledged = false;
+        m_liveTextWaiting = true;
+        m_liveTextAcknowledged = false;
         m_liveTextSentAt = std::chrono::steady_clock::now();
-        if (!send(frame, ip, port, error)) { m_liveTextWaiting = false; return TrainRequestManager::Cancelled; }
-        m_liveTextCondition.wait_for(guard, std::chrono::seconds(5), [this] { return m_liveTextAcknowledged || !m_running; });
+        if (!send(frame, ip, port, error))
+        {
+            m_liveTextWaiting = false;
+            return TrainRequestManager::Cancelled;
+        }
+        m_liveTextCondition.wait_for(guard, std::chrono::seconds(5),
+                                     [this] { return m_liveTextAcknowledged || !m_running; });
         TrainRequestManager::WaitResult result = m_liveTextAcknowledged ? TrainRequestManager::Completed :
             (m_running ? TrainRequestManager::TimedOut : TrainRequestManager::Cancelled);
         m_liveTextWaiting = false;
@@ -148,18 +211,33 @@ namespace TA_IRS_App
         if (frame.type == 0x26)
         {
             std::lock_guard<std::mutex> guard(m_liveTextLock);
-            if (m_liveTextWaiting && receivedAt >= m_liveTextSentAt) { m_liveTextAcknowledged = true; m_liveTextCondition.notify_all(); }
+            if (m_liveTextWaiting && receivedAt >= m_liveTextSentAt)
+            {
+                m_liveTextAcknowledged = true;
+                m_liveTextCondition.notify_all();
+            }
             return;
         }
         if (frame.type == 0x08 || frame.type == 0x09 || frame.type == 0x0d)
         {
+            if (m_frameSink && (frame.type == 0x08 || frame.type == 0x0d))
+            {
+                try { m_frameSink->receiveUdpFrame(bytes, sourceIp); }
+                catch (...) { LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError, "Failed to queue train DataPoint frame: source=%s", sourceIp.c_str()); }
+            }
             TrainRawMessage item;
-            item.trainId = frame.sourceTrainId; item.type = frame.type;
-            item.sourceIndex = frame.sourceDevice[0]; item.sourceType = frame.sourceDevice[1]; item.sourceIp = sourceIp;
+            item.trainId = frame.sourceTrainId;
+            item.type = frame.type;
+            item.sourceIndex = frame.sourceDevice[0];
+            item.sourceType = frame.sourceDevice[1];
+            item.sourceIp = sourceIp;
             item.receivedAtUnixMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-            item.data = frame.data; item.frameBytes = bytes;
+            item.data = frame.data;
+            item.frameBytes = bytes;
             const std::string key = std::to_string(item.trainId) + ":" + sourceIp + ":" + std::to_string(item.sourceIndex) + ":" + std::to_string(item.sourceType) + ":" + std::to_string(item.type);
-            std::lock_guard<std::mutex> guard(m_rawLock); m_rawMessages[key] = item; return;
+            std::lock_guard<std::mutex> guard(m_rawLock);
+            m_rawMessages[key] = item;
+            return;
         }
         if (frame.destinationDevice[0] != 1 || frame.destinationDevice[1] != 0x80)
         {
@@ -174,7 +252,11 @@ namespace TA_IRS_App
             const std::vector<TrainVoiceDevice> devices = TrainVoiceAccessFactory::getInstance().getDevices();
             bool known = false;
             for (std::vector<TrainVoiceDevice>::const_iterator it = devices.begin(); it != devices.end(); ++it)
-                if (it->deviceType == "TCCU" && it->ipAddress == sourceIp) { known = true; break; }
+                if (it->deviceType == "TCCU" && it->ipAddress == sourceIp)
+                {
+                    known = true;
+                    break;
+                }
             if (!known)
             {
                 LOG_GENERIC(SourceInfo, TA_Base_Core::DebugUtil::DebugError,

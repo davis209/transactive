@@ -9,7 +9,11 @@ namespace TA_IRS_App
     {
         if (method == "GET" && path == "/health")
         {
-            if (m_service == 0) { status = 503; return "{\"status\":\"starting\"}"; }
+            if (m_service == 0)
+            {
+                status = 503;
+                return "{\"status\":\"starting\"}";
+            }
             return m_service->handle(method, path, body, status);
         }
         if (m_service == 0)

@@ -11,6 +11,8 @@ PROJ_NAME       = TrainVoiceAgent
 
 PROJ_SOURCE     = TrainVoiceAgentMain.cpp \
                 TrainVoiceAgent.cpp \
+                TrainVoiceScada.cpp \
+                TrainVoiceForwardClient.cpp \
                 TrainVoiceAccessFactory.cpp \
                 TrainVoiceReadService.cpp \
                 TrainProtocol.cpp \
@@ -37,10 +39,20 @@ PROJ_LIBS       = \
                 TA_GenericAgent \
                 TA_DataPointAgentCorbaDef_Impl \
                 TA_DataNodeAgentCorbaDef_Impl \
+                TA_ScadaProxyLibrary \
                 TA_ScadaCommonCorbaDef \
                 TA_ScadaCommonLib \
                 TA_DataPointLibrary \
                 TA_DataNodeLibrary \
+                TA_DataRecording \
+                TA_DataRecordingDAI \
+                TA_MmsCorbaDef \
+                TA_RightsLibrary \
+                TA_RightsAgentCorbaDef \
+                TA_DutyAgentCorbaDef \
+                TA_SecurityUtilities \
+                TA_Timers \
+                TA_MathEvaluation \
                 TA_PAAgentCorbaDef_4669 \
                 TA_AuthenticationLibrary \
                 TA_AuthenticationCorbaDef \

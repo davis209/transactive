@@ -21,26 +21,42 @@ namespace TA_IRS_App
             uint8_t function, result;
             std::string calleeInfo;
             if (!TrainProtocol::parseAudioReply(frame, function, result, calleeInfo, error)) return false;
-            if (result != 2) { error = "Audio reply is not a reset"; return false; }
+            if (result != 2)
+            {
+                error = "Audio reply is not a reset";
+                return false;
+            }
             eventType = "AudioFunctionReset";
             payload["audioFunction"] = function;
             payload["calleeInfo"] = calleeInfo;
         }
         else if (frame.type == 0x06)
         {
-            if (frame.data.size() != 2 || frame.data[0] > 1) { error = "Invalid driver callback request"; return false; }
+            if (frame.data.size() != 2 || frame.data[0] > 1)
+            {
+                error = "Invalid driver callback request";
+                return false;
+            }
             eventType = frame.data[0] == 1 ? "DriverCallRequested" : "DriverCallCancelled";
         }
         else if (frame.type == 0x03)
         {
-            if (frame.data.size() != 3 || frame.data[0] > 4 || frame.data[1] > 3) { error = "Invalid PI state"; return false; }
+            if (frame.data.size() != 3 || frame.data[0] > 4 || frame.data[1] > 3)
+            {
+                error = "Invalid PI state";
+                return false;
+            }
             eventType = "PassengerIntercomStateChanged";
             payload["state"] = frame.data[0];
             payload["selfTestStatus"] = frame.data[1];
         }
         else if (frame.type == 0x0c)
         {
-            if (frame.data.size() != 3 || frame.data[1] > 1) { error = "Invalid baggage detection"; return false; }
+            if (frame.data.size() != 3 || frame.data[1] > 1)
+            {
+                error = "Invalid baggage detection";
+                return false;
+            }
             eventType = "BaggageDetectionChanged";
             payload["cameraId"] = frame.data[0];
             payload["detected"] = frame.data[1] == 1;

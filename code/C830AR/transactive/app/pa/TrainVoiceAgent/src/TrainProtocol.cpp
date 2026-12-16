@@ -6,7 +6,10 @@ namespace TA_IRS_App
     {
         error.clear();
         if (command != 0 && command != 1 && command != 2 && command != 3 && command != 10)
-        { error = "Invalid PI command"; return false; }
+        {
+            error = "Invalid PI command";
+            return false;
+        }
         frame.type = 0x04;
         frame.data = {command, 0};
         return true;
@@ -19,7 +22,11 @@ namespace TA_IRS_App
     bool TrainProtocol::setLiveText(TrainFrame& frame, const std::vector<uint8_t>& encodedText, std::string& error)
     {
         error.clear();
-        if (encodedText.size() > 255) { error = "Live text exceeds 255 bytes"; return false; }
+        if (encodedText.size() > 255)
+        {
+            error = "Live text exceeds 255 bytes";
+            return false;
+        }
         frame.type = 0x25;
         frame.data.clear();
         frame.data.push_back(static_cast<uint8_t>(encodedText.size()));
@@ -60,7 +67,12 @@ namespace TA_IRS_App
         }
         function = frame.data[0];
         result = frame.data[1];
-        for (size_t i = 2; i < 8; ++i) if (frame.data[i] > 127) { error = "Invalid ASCII callee info"; return false; }
+        for (size_t i = 2; i < 8; ++i)
+            if (frame.data[i] > 127)
+            {
+                error = "Invalid ASCII callee info";
+                return false;
+            }
         calleeInfo.assign(frame.data.begin() + 2, frame.data.begin() + 8);
         return true;
     }

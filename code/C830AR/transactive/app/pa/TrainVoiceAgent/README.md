@@ -37,6 +37,23 @@ requests. When both instances receive the same event, duplicate Kafka messages
 may be produced. Overlapping instances, retries and
 failover can still result in duplicate or missed Kafka notifications.
 
+DataPoints configured under the agent must be Boolean and use address
+`carId.bitIndex`. Heartbeat data offsets 2, 4 and 5 map to indexes 0, 1–8 and
+9–16 respectively; RS422 data bytes 0–16 map to indexes 17–152. Bits are
+least-significant first. The source protocol device ID must uniquely match an
+enabled device. Only the Control agent updates DataPoints and exposes the SCADA
+DataPoint access and bulk polling interfaces. Monitor forwards its locally
+received heartbeat/RS422 frames once to the other server's same REST port.
+Peer discovery uses the two `Server` entities at the agent's location and their
+addresses; both names must uniquely identify the two hosts. The peer name is
+refreshed every 60 seconds. Set `--heartbeat-timeout-seconds` (default 15) and
+`--rs422-timeout-seconds` (default 30) to positive values up to 86400. Unseen
+or timed-out points are Bad; a valid message restores Good quality. Heartbeat
+and RS422 expire independently per car. The forwarding queue is bounded and is
+not a retry mechanism; errors, mode transitions and full queues can lose data.
+The internal `/internal/train-voice/forward-frame` endpoint has no built-in
+authentication or TLS: restrict its network access to trusted agent hosts.
+
 GET /api/train-voice/dva-messages reads pa_train_dva_message using Pa_Cd Read;
 messageId maps to function 4's additional byte. selectable means only 0–255,
 and does not guarantee the train has the matching library version.
